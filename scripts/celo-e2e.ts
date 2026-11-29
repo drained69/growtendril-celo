@@ -105,7 +105,7 @@ try {
   const first = await propose(1);
   check("A creator payment waits for human approval", first.verdict === "APPROVAL_REQUIRED" && !!first.approvalId);
   const tx = await txFor(first.decisionId);
-  await refuses("Payment is refused until the mission is published", () => protocol.ensureVaultIntent(db, tx, tx.amountMicro), /Publish this mission/);
+  await refuses("Payment is refused until the month's budget is confirmed onchain", () => protocol.ensureVaultIntent(db, tx, tx.amountMicro), /budget isn't confirmed/);
   const [missionRow] = await db.select().from(s.missions).where(eq(s.missions.id, "mission"));
   const view = await protocol.loadProtocolView(db, {id: "project"}, linked, policy, missionRow);
   check("Wallet view reads spending rules from the contract", !!view?.policyInSync && view.owner?.toLowerCase() === owner.account.address.toLowerCase());
@@ -113,7 +113,7 @@ try {
   const intent = await protocol.ensureVaultIntent(db, tx, tx.amountMicro);
   check("Payment is published onchain as pending", intent.state === protocol.INTENT_STATE.Pending);
   await refuses("App cannot approve without the owner's onchain signature", () => protocol.assertVaultApproved(db, tx, tx.amountMicro), /Approve this payment in your wallet/);
-  await refuses("Server operator cannot execute an unapproved payment", () => protocol.executeVaultPayment(db, tx), /still needs approval/);
+  await refuses("Server operator cannot execute an unapproved payment", () => protocol.executeVaultPayment(db, tx), /still needs your OK/);
   await send(workspace, ws, "approve", [intent.intentId]);
   await protocol.assertVaultApproved(db, tx, tx.amountMicro);
   const resolved = await resolveApproval(db, {approvalId: first.approvalId!, userId: "user", resolution: "approve"});
@@ -137,7 +137,7 @@ try {
   await send(workspace, ws, "setFrozen", [true]);
   const third = await propose(3);
   const thirdTx = await txFor(third.decisionId);
-  await refuses("Kill switch stops new onchain payments", () => protocol.ensureVaultIntent(db, thirdTx, thirdTx.amountMicro), /frozen/);
+  await refuses("Kill switch stops new onchain payments", () => protocol.ensureVaultIntent(db, thirdTx, thirdTx.amountMicro), /are paused/);
   await protocol.syncWorkspaceToChain(db, "project");
   check("App mirrors the onchain kill switch", (await db.select().from(s.wallets).where(eq(s.wallets.projectId, "project")))[0].frozen === true);
   await send(workspace, ws, "setFrozen", [false]);
@@ -163,7 +163,7 @@ try {
   check("Owner removes the agent and the app keeps working", removed?.operatorActive === false);
   const fourth = await propose(4);
   const fourthTx = await txFor(fourth.decisionId);
-  await refuses("A removed agent cannot publish a payment", () => protocol.ensureVaultIntent(db, fourthTx, fourthTx.amountMicro), /not allowed to act on your workspace contract/);
+  await refuses("A removed agent cannot publish a payment", () => protocol.ensureVaultIntent(db, fourthTx, fourthTx.amountMicro), /isn't allowed to suggest payments/);
   await send(workspace, ws, "setRole", [agent, 4]);
   const restored = await protocol.loadProtocolView(db, {id: "project"}, linked, policy, missionRow);
   check("Owner can restore the agent", restored?.operatorActive === true);

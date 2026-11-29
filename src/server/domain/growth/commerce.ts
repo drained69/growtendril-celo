@@ -10,6 +10,8 @@ import { recordConversion } from "@/server/domain/growth/attribution";
 import { commerceEventKey, reduceCommerce, type CommerceEvent } from "@growth-tools/commerce";
 import { COMMERCE_ABI } from "@growth-tools/commerce-abi";
 
+/** The USDC token a captured payment must use, on each network a connection can select. */
+const USDC: Record<number, string> = { [CELO.chainId]: CELO.usdc.toLowerCase(), 11142220: "0x01c5c0122039549ad1493b8220cabedd739bc44e" };
 const address = z.string().regex(/^0x[\da-f]{40}$/i).refine(v => !/^0x0{40}$/i.test(v), "Use a nonzero address").transform(v => v.toLowerCase());
 export const CommerceSettings = z.object({ chainId: z.coerce.number().refine(n => n === CELO.chainId || n === 11142220, "Select Celo mainnet or testnet"), contract: address, merchantAddress: address });
 export const CommerceReport = z.object({
@@ -26,7 +28,7 @@ export function decodeCommercePaymentLog(connection: Pick<Connection,"chainId"|"
   if (!decoded.eventName.startsWith("Payment")) throw new Error("Log is not a payment event");
   const args = decoded.args as unknown as { paymentInfoHash: string; amount: bigint; paymentInfo?: { token: string; receiver: string } };
   if (args.paymentInfoHash.toLowerCase() !== paymentId) throw new Error("Event belongs to a different payment");
-  const asset = "0x3600000000000000000000000000000000000000";
+  const asset = USDC[connection.chainId];
   if (args.paymentInfo && (args.paymentInfo.token.toLowerCase() !== asset || args.paymentInfo.receiver.toLowerCase() !== connection.merchantAddress)) throw new Error("Payment asset or merchant receiver does not match");
   const amountMicro = Number(args.amount);
   if (!Number.isSafeInteger(amountMicro) || amountMicro < 0) throw new Error("Payment amount exceeds supported precision");
@@ -48,7 +50,7 @@ export async function saveCommerceConnection(db: DB, projectId: string, actorId:
 /** The merchant submits log pointers; all payment facts come from the pinned chain and contract. */
 export async function verifyCommerceEvents(connection: Connection, report: Report): Promise<CommerceEvent[]> {
   const testnet = connection.chainId === 11142220;
-  const client = createPublicClient({ transport: http(testnet ? process.env.CELO_TESTNET_RPC || "https://forno.sepolia.celo-testnet.org" : CELO.rpcUrl, { timeout: 15_000, retryCount: 1 }) });
+  const client = createPublicClient({ transport: http(testnet ? process.env.CELO_TESTNET_RPC || "https://forno.celo-sepolia.celo-testnet.org" : CELO.rpcUrl, { timeout: 15_000, retryCount: 1 }) });
   if (await client.getChainId() !== connection.chainId) throw new Error("RPC network does not match the connection");
   const out: CommerceEvent[] = [];
   const receipts = new Map<string, Awaited<ReturnType<typeof client.getTransactionReceipt>>>();

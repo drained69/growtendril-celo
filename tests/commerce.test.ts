@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { encodeAbiParameters, encodeEventTopics, type Hex } from "viem";
 import { COMMERCE_ABI } from "../packages/growth-tools/src/commerce-abi";
 import type { DB } from "@/server/db/client";
+import { CELO } from "@/server/integrations/celo/config";
 import { type CommerceEvent } from "../packages/growth-tools/src/commerce";
 process.env.PGLITE_DIR = "memory://";
 let db: DB, s: typeof import("@/server/db/schema"), flow: typeof import("@/server/domain/growth/commerce");
@@ -17,15 +18,22 @@ beforeAll(async () => {
 const report = (events: CommerceEvent[]) => ({ orderId: "merchant-order1", customerId: "opaque-customer", paymentId, events: events.map(e => ({ txHash: e.txHash, logIndex: e.logIndex })) });
 async function ingest(events: CommerceEvent[]) { return flow.ingestCommerce(db, "one", report(events), async () => events); }
 describe("merchant connector transaction boundaries", () => {
-  it("decodes the actual Circle charge event and rejects a different merchant", () => {
+  const charge = (chainId: number, token: string, to = merchantAddress) => {
     const definition = COMMERCE_ABI.find(e => e.name === "PaymentCharged")!;
-    const paymentInfo = { operator:contract, payer:contract, receiver:merchantAddress, token:"0x3600000000000000000000000000000000000000", maxAmount:100n, preApprovalExpiry:0, authorizationExpiry:0, refundExpiry:0, minFeeBps:0, maxFeeBps:0, feeReceiver:contract, salt:1n };
+    const paymentInfo = { operator:contract, payer:contract, receiver:merchantAddress, token, maxAmount:100n, preApprovalExpiry:0, authorizationExpiry:0, refundExpiry:0, minFeeBps:0, maxFeeBps:0, feeReceiver:contract, salt:1n };
     const topics = encodeEventTopics({ abi:COMMERCE_ABI,eventName:"PaymentCharged",args:{paymentInfoHash:paymentId as Hex} }) as readonly Hex[];
     const data = encodeAbiParameters(definition.inputs.filter(x => !x.indexed),[paymentInfo,100n,contract,0,contract]);
-    const pointer = { txHash:event("Charged",100,10).txHash,logIndex:0 };
-    const decoded = flow.decodeCommercePaymentLog({chainId:11142220,contract,merchantAddress},paymentId,pointer,{topics,data},10n,new Date().toISOString());
-    expect(decoded).toMatchObject({operation:"Charged",amountMicro:100,paymentId});
-    expect(() => flow.decodeCommercePaymentLog({chainId:11142220,contract,merchantAddress:`0x${"5".repeat(40)}`},paymentId,pointer,{topics,data},10n,new Date().toISOString())).toThrow(/merchant receiver/);
+    return flow.decodeCommercePaymentLog({chainId,contract,merchantAddress:to},paymentId,{txHash:event("Charged",100,10).txHash,logIndex:0},{topics,data},10n,new Date().toISOString());
+  };
+  const testnetUsdc = "0x01C5C0122039549AD1493B8220cABEdD739BC44E";
+  it.each([["Celo mainnet", CELO.chainId, CELO.usdc], ["Celo testnet", 11142220, testnetUsdc]] as const)("decodes a USDC charge on %s and rejects a different merchant", (_, chainId, usdc) => {
+    expect(charge(chainId, usdc)).toMatchObject({operation:"Charged",amountMicro:100,paymentId,chainId});
+    expect(() => charge(chainId, usdc, `0x${"5".repeat(40)}`)).toThrow(/merchant receiver/);
+  });
+  it("rejects a charge paid in any token but that network's USDC", () => {
+    expect(() => charge(CELO.chainId, testnetUsdc)).toThrow(/asset/);
+    expect(() => charge(11142220, CELO.usdc)).toThrow(/asset/);
+    expect(() => charge(CELO.chainId, `0x${"6".repeat(40)}`)).toThrow(/asset/);
   });
   it("records a full capture once across concurrent notifications", async () => {
     const a = event("Authorized", 100, 1), c = event("Captured", 100, 2);

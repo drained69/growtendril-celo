@@ -9,7 +9,7 @@
 
 **Live app:** [celo.growtendril.xyz](https://celo.growtendril.xyz) · **Agent identity:** [agent-registration.json](https://celo.growtendril.xyz/.well-known/agent-registration.json) · **Contracts:** [GrowthFactory on Celoscan](https://celoscan.io/address/0x22d56660f4b1251012f985c38fef07996175f3b1)
 
-GrowTendril finds customers and creators for a small business. It proposes small growth experiments, pays people only under the owner's rules, measures what happened and moves budget toward what worked.
+GrowTendril finds customers and creators for a small business. It suggests small paid tests, pays people only under the owner's rules, measures what happened and moves budget toward what worked.
 
 Each business gets its own workspace contract on Celo mainnet. The contract holds the business's USDC and USD₮, its spending limits, its missions and experiments, and its kill switch. The agent can propose payments and carry out approved ones. It can't pay a person without the owner's approval, go over a limit or withdraw funds, even if its key is stolen.
 
@@ -33,17 +33,17 @@ A business can also run an **open reward campaign**: it sets a fixed reward asid
 | Local-currency payout with an enforced minimum | [`executeCorridor`](contracts/src/protocol/GrowthWorkspace.sol#L336) · [`validateCorridorQuote`](src/server/integrations/celo/textile.ts#L47) · [`viaWorkspace`](src/server/domain/agent/corridor-payout.ts#L131) |
 | Owner exit, even while frozen | [`withdraw`](contracts/src/protocol/GrowthWorkspace.sol#L355) |
 | Tamper-evident record of results | [`commitCheckpoint`](contracts/src/protocol/GrowthLedger.sol#L38) · [`verifyRecord`](contracts/src/protocol/GrowthLedger.sol#L64) |
-| Server checks before the owner signs | [`ensureVaultIntent`](src/server/integrations/celo/protocol.ts#L123) · [`vaultTermsProblem`](src/server/integrations/celo/protocol.ts#L167) |
+| Server checks before the owner signs | [`ensureVaultIntent`](src/server/integrations/celo/protocol.ts#L124) · [`vaultTermsProblem`](src/server/integrations/celo/protocol.ts#L168) |
 | Self-gated paid research | [`selfIdentityGate`](services/signals-api/identity.ts#L21) |
 | Attribution tag on every agent transaction | [`attributionSuffix`](src/server/integrations/celo/client.ts#L8) |
 | ERC-8004 registration | [`celo-register.ts`](scripts/celo-register.ts#L24) |
-| Owner wallet actions in the app | [`workspace-contract.tsx`](src/components/features/wallet/workspace-contract.tsx#L58) |
+| Owner wallet actions in the app | [`workspace-contract.tsx`](src/components/features/wallet/workspace-contract.tsx#L31) |
 | Open campaigns: agent approval, 3-day objection, owner exit | [`queueReward`](contracts/src/CampaignEscrow.sol#L106) · [`object`](contracts/src/CampaignEscrow.sol#L124) · [`setAgent`](contracts/src/CampaignEscrow.sol#L96) · [`refundUnused`](contracts/src/CampaignEscrow.sol#L147) |
-| Open campaigns: checks before money moves | [`checkCampaignContract`](src/components/features/campaigns/open-chain.tsx#L19) (browser) · [`confirmOpenFunding`](src/server/domain/growth/open-campaigns.ts#L165) · [`decideClaim`](src/server/domain/growth/open-claim-check.ts#L31) · [`openEscrowTick`](src/server/jobs/open-campaigns.ts#L38) |
+| Open campaigns: checks before money moves | [`checkCampaignContract`](src/components/features/campaigns/open-chain.tsx#L19) (browser) · [`confirmOpenFunding`](src/server/domain/growth/open-campaigns.ts#L166) · [`decideClaim`](src/server/domain/growth/open-claim-check.ts#L32) · [`openEscrowTick`](src/server/jobs/open-campaigns.ts#L41) |
 
 **How to check it**
 
-- **Contract tests**, including 11 invariant fuzz rules that treat the agent key as stolen: [`Invariants.t.sol`](contracts/test/Invariants.t.sol). Run `cd contracts && forge test`.
+- **Contract tests**, including 16 invariant fuzz rules that treat the agent's key as stolen: [`Invariants.t.sol`](contracts/test/Invariants.t.sol). Run `cd contracts && forge test`.
 - **The app against the real contracts** on a private Celo mainnet fork, in 22 checks: [`celo-e2e.ts`](scripts/celo-e2e.ts). Run `npm run celo:e2e`.
 - **Deployed source** is verified on Sourcify. The [deployment record](contracts/deployments/celo-mainnet.json) has every transaction hash and a fingerprint of the deployed source.
 - **CI** runs the type check, app tests, production build and contract tests on every push.
@@ -68,7 +68,7 @@ A business can also run an **open reward campaign**: it sets a fixed reward asid
 14. [Deployment](#deployment)
 15. [Security](#security)
 16. [Project status](#project-status)
-17. [Hackathon](#hackathon)
+17. [Built for Celo](#built-for-celo)
 18. [Documentation](#documentation)
 19. [Contributing](#contributing)
 20. [License](#license)
@@ -92,7 +92,7 @@ The agent is treated as an untrusted operator. Its key could be stolen, its mode
 | Feature | Description |
 |---|---|
 | **Demand discovery** | Searches public sources (X, Bluesky, Reddit, YouTube, RSS, Hacker News and GitHub) for buying intent, then scores prospective customers and creators. |
-| **Growth plans** | Turns a goal and a budget into missions and small experiments, each with a clear success event. |
+| **Growth plans** | Turns a goal and a monthly budget into small tests, each with a clear measure of success. |
 | **Open reward campaigns** | A fixed reward for anyone with the link who does a task, such as posting with their personal code. The money is set aside in CampaignEscrow first; GrowTendril checks each claim, and the owner can object to any reward for 3 days before it's paid. |
 | **Invite-only creator campaigns** | Prefunded creator rewards held in an escrow contract, with a review window, a refund hold and a dispute path. |
 | **Owner approvals** | Payments to people wait in **Approvals**. The owner checks the amount and recipient, then signs with their own wallet. |
@@ -146,6 +146,7 @@ flowchart LR
     WS["GrowthWorkspace<br/>one per business"]
     Ledger["GrowthLedger"]
     Escrow["OutcomeRewardsEscrow"]
+    Campaign["CampaignEscrow"]
     Textile["Textile FX reactor"]
     Registry["ERC-8004 identity registry"]
   end
@@ -168,17 +169,19 @@ flowchart LR
   Worker --> Ledger
   Factory -->|creates| WS
   WS -->|"USD₮ to local currency"| Textile
-  Owner -->|fund campaigns| Escrow
+  Owner -->|fund invite-only campaigns| Escrow
+  Owner -->|"fund open campaigns, object"| Campaign
+  Worker -->|approve rewards within the terms| Campaign
 ```
 
 | Component | Description |
 |---|---|
-| **Web app** | Next.js App Router application: marketing site, sign-in, the workspace UI under `/app`, billing, a creator escrow portal and the API. |
+| **Web app** | Next.js App Router application: marketing site, sign-in, the workspace UI under `/app`, billing, campaign join pages, a creator portal and the API. |
 | **Agent worker** | Runs scheduled agent cycles (hourly, every 6 hours or daily) in the same Node.js process as the web app, or alone with `npm run worker`. Jobs are deduplicated by time bucket, so several workers never repeat work. |
 | **Database** | PostgreSQL through Drizzle ORM. It stores accounts, research, plans, approvals and the payment state machine. Without `DATABASE_URL`, a local PGlite database opens in `.data/`. |
 | **Agent wallet** | One server key (`CELO_AGENT_PRIVATE_KEY`). On each workspace contract it holds only the operator role. Its own wallet, used to buy research and hold the agent's identity, is bound to one workspace with `CELO_AGENT_PROJECT_ID`. Browsers and language models never see it. |
 | **Research API** | An optional Express service (`services/signals-api`) that sells research over x402 and accepts only Self-verified agents. |
-| **Contracts** | Four immutable Solidity contracts on Celo mainnet. See [Smart contracts](#smart-contracts). |
+| **Contracts** | Five immutable Solidity contracts on Celo mainnet. See [Smart contracts](#smart-contracts). |
 
 ---
 
@@ -511,10 +514,10 @@ If a payment's result can't be confirmed (for example, a seller or relay stops r
 contracts/                  Solidity contracts, Foundry tests and deployment records
   src/protocol/             GrowthFactory, GrowthWorkspace, GrowthLedger
   src/                      OutcomeRewardsEscrow, CampaignEscrow
-  test/                     Unit tests, invariant tests and a forked-USDC test
+  test/                     Unit tests, invariant tests and forked-USDC tests
   deployments/              Deployment records, including celo-mainnet.json
 src/
-  app/                      Next.js routes: marketing site, sign-in, workspace UI (/app/*), billing, creator portal, API
+  app/                      Next.js routes: marketing site, sign-in, workspace UI (/app/*), billing, campaign and creator pages, API
   components/               UI components
   lib/                      Shared helpers, contract ABIs, the browser wallet client and Merkle utilities
   server/
@@ -528,11 +531,11 @@ src/
     jobs/                   Scheduler, queue and background worker
     security/               Encryption, HMAC and safe outbound HTTP
 services/signals-api/       Optional paid research API (x402 and Self)
-packages/growth-tools/      Shared toolkit: escrow artifact, outcome, policy and evidence helpers
+packages/growth-tools/      Shared toolkit: escrow artifacts, deployed-code checks, outcome, policy and evidence helpers
 scripts/                    Deploy, register, readiness, end-to-end, settings and reconciliation scripts
 drizzle/                    Database migrations
 tests/                      Application tests
-docs/                       User guide, protocol notes, runbooks and validation results
+docs/                       User guide, protocol notes, deployment guide and validation results
 ```
 
 ---
@@ -634,10 +637,10 @@ None of these send a real transaction. `celo:e2e` and `--rehearse` need `anvil` 
 
 | Suite | Coverage |
 |---|---|
-| Application tests | 417 tests in 45 files: payments, policy, receipts, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
-| Contract tests | 52 Foundry tests, including 11 invariant tests |
-| Invariant fuzzing | 11 safety rules, each checked across 512,000 random actions with the agent's key treated as stolen |
-| Forked-USDC test | The escrow against the real Celo USDC contract |
+| Application tests | 465 tests in 48 files: payments, policy, receipts, monthly budgets, open campaigns, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
+| Contract tests | 72 Foundry tests, including 16 invariant tests |
+| Invariant fuzzing | 16 safety rules with the agent's key treated as stolen: 11 for the workspace, ledger and creator escrow, each also checked across 512,000 random actions, and 5 for CampaignEscrow |
+| Forked-USDC tests | Both escrows against the real Celo USDC contract |
 | End-to-end fork test | 22 checks of the real server code against the real contracts |
 
 The end-to-end run checks that:
@@ -652,9 +655,9 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 
 ## Deployment
 
-- **Contracts.** Follow [the mainnet runbook](docs/celo/MAINNET_RUNBOOK.md). Deployment is resumable, tags every transaction, re-reads the deployed settings and publishes the source for verification.
+- **Contracts.** Follow [the deployment guide](docs/celo/DEPLOYMENT.md). Deployment is resumable, tags every transaction, re-reads the deployed settings and publishes the source for verification.
 - **App.** The [`Dockerfile`](Dockerfile) builds a Node.js 22 image that serves on port 3000; development tools are pruned from the final image. Upload settings with `npm run celo:env:push`, and add the agent key in the hosting dashboard yourself.
-- **Research API (optional).** Deploy the same image as a second service with the start command `npm run signals`. See [the launch guide](docs/celo/LAUNCH.md).
+- **Research API (optional).** Deploy the same image as a second service with the start command `npm run signals`. See [the deployment guide](docs/celo/DEPLOYMENT.md#7-run-the-paid-research-service-optional).
 - **Health check.** `/api/health` reports database availability and which integrations are configured.
 
 ## Security
@@ -662,7 +665,7 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 **Design principles**
 
 - **The agent key is treated as stealable.** Even with it, an attacker can't withdraw, change limits or roles, approve payments, or pay a person without the owner's approval.
-- **The owner is always in control.** From the Wallet page they can freeze spending, remove the agent and withdraw everything not reserved for an open payment. In an open campaign they can object to any reward during its 3-day hold, remove GrowTendril's permission and take back unused money.
+- **The owner is always in control.** From the **Payout account** page they can pause all payments, remove the agent and withdraw everything not reserved for an open payment. In an open campaign they can object to any reward during its 3-day hold, remove GrowTendril's permission and take back unused money.
 - **The browser checks the contract before money moves.** Before funding an open campaign, the page checks that the address holds the reviewed CampaignEscrow code with Celo USDC and a 72-hour hold.
 - **Settled means settled.** A payment counts only after the exact token transfer appears on Celo. An unknown outcome is held for review, never retried blindly.
 - **Secrets stay on the server.** Stored credentials and session keys are encrypted with AES-256-GCM. Keys are never sent to the browser or to a language model.
@@ -678,27 +681,57 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 
 | Area | Status |
 |---|---|
-| Contracts | Live on Celo mainnet and source-verified, including CampaignEscrow (November 27, 2026) |
-| Web app | Live at [celo.growtendril.xyz](https://celo.growtendril.xyz). Open reward campaigns went live on November 28, 2026 |
-| Fork testing | Contracts and app tested end to end on a private Celo mainnet fork |
-| Live activity | The first workspace contract was created on mainnet on November 25, 2026 ([`0x5f90…ec0c`](https://celoscan.io/address/0x5f904e5647211c854dc48fd4fa5716faa048ec0c)). ERC-8004 and Self registration, Textile FX conversions, x402 payments and payments to outside users have not taken place yet |
-| Agent Vault | Not implemented |
+| **Contracts** | Five contracts live on Celo mainnet and source-verified |
+| **Web app** | Live at [celo.growtendril.xyz](https://celo.growtendril.xyz). Open reward campaigns went live on November 28, 2026 |
+| **Agent identity** | Registered as ERC-8004 agent #10149 on November 26, 2026 ([transaction](https://celoscan.io/tx/0x98733983a1c68fdeecb50b5e141bbfcee1b9c3d55abb9adca94df33f0b2c9449)) |
+| **Workspace contracts** | The first one was created on November 25, 2026 ([`0x5f90…ec0c`](https://celoscan.io/address/0x5f904e5647211c854dc48fd4fa5716faa048ec0c)) |
+| **Altana wallet** | A passkey wallet [gave the agent a limited key](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) and [sent 2 USDC](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d) on November 26, 2026 |
+| **Not yet on mainnet** | A Textile FX conversion, Self verification, an x402 payment, a funded open campaign, and a payment to someone outside the team |
+| **Agent Vault** | Not implemented |
 
-[Validation](docs/celo/VALIDATION.md) lists everything that has passed and what is not yet verified.
+The contracts and transactions above were read back from Celo on November 29, 2026. [Validation](docs/celo/VALIDATION.md) lists every check that passed and what isn't verified yet.
 
-## Hackathon
+## Built for Celo
 
-Entry for Celo's **Agents Open for Business** hackathon.
+GrowTendril is an entry for Celo's **[Agents Open for Business](https://www.loops.house/agents-open-for-business)** hackathon.
 
-| Track | What GrowTendril provides |
+**Who it's for.** A small business that needs customers, has no growth team, and can't hand an AI its money. GrowTendril does the work a growth hire would do, and the owner stays in charge of every payment. Open reward campaigns are how people outside the business meet it: the business funds a campaign from its own wallet, and anyone with the link joins, does the task and gets paid on Celo.
+
+### What was built during the event
+
+The repository's first commit is from November 24, 2026. **Since** links to the commit that added each part.
+
+| Built for Celo | Code | Since |
+|---|---|---|
+| **Onchain workspaces:** one contract per business that holds its money, limits, approvals and kill switch, plus a public ledger of results | [`GrowthFactory`](contracts/src/protocol/GrowthFactory.sol) · [`GrowthWorkspace`](contracts/src/protocol/GrowthWorkspace.sol) · [`GrowthLedger`](contracts/src/protocol/GrowthLedger.sol) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
+| **The app on those contracts:** linking, proposing, approving, paying and recording, signed by the owner's own wallet | [`protocol.ts`](src/server/integrations/celo/protocol.ts) · [`workspace-contract.tsx`](src/components/features/wallet/workspace-contract.tsx) · [`celo-browser.ts`](src/lib/celo-browser.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
+| **Local-currency payouts** through Textile FX, with a minimum payout the contract enforces | [`textile.ts`](src/server/integrations/celo/textile.ts) · [`corridors.ts`](src/server/integrations/celo/corridors.ts) · [`corridor-payout.ts`](src/server/domain/agent/corridor-payout.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
+| **Self Agent ID:** signed research requests, and a research API that checks the caller's human-backed identity before it charges | [`self.ts`](src/server/integrations/celo/self.ts) · [`identity.ts`](services/signals-api/identity.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
+| **Altana passkey wallets** with capped, expiring agent keys, passkey payments and withdrawals | [`altana.ts`](src/server/integrations/celo/altana.ts) · [`altana-owner.ts`](src/lib/altana-owner.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644), [`a4d1aa7`](https://github.com/drained69/growtendril-celo/commit/a4d1aa7), [`a4ccb12`](https://github.com/drained69/growtendril-celo/commit/a4ccb12) |
+| **ERC-8004 registration and attribution tags** on every agent transaction | [`celo-register.ts`](scripts/celo-register.ts) · [`client.ts`](src/server/integrations/celo/client.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
+| **Safety tests:** invariant fuzzing with a stolen agent key, and the app run end to end on a Celo fork | [`Invariants.t.sol`](contracts/test/Invariants.t.sol) · [`celo-e2e.ts`](scripts/celo-e2e.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644), [`f3587c9`](https://github.com/drained69/growtendril-celo/commit/f3587c9) |
+| **Deployment tooling:** resumable, tagged, read back from chain and source-verified | [`celo-deploy.ts`](scripts/celo-deploy.ts) · [`celo-doctor.ts`](scripts/celo-doctor.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
+| **Monthly budget:** one number the owner sets, from which every onchain limit follows | [`budget.ts`](src/lib/budget.ts) · [`monthly-budget.ts`](src/server/domain/growth/monthly-budget.ts) | [`9a9faca`](https://github.com/drained69/growtendril-celo/commit/9a9faca) |
+| **Open reward campaigns:** a new escrow contract, join pages, claim checks and payouts | [`CampaignEscrow`](contracts/src/CampaignEscrow.sol) · [`open-campaigns.ts`](src/server/domain/growth/open-campaigns.ts) · [`open-claim-check.ts`](src/server/domain/growth/open-claim-check.ts) | [`784b5f8`](https://github.com/drained69/growtendril-celo/commit/784b5f8), [`2982452`](https://github.com/drained69/growtendril-celo/commit/2982452) |
+
+**What came before.** GrowTendril's growth engine existed before this event and was brought in on November 22, 2026: the web app and its database, research sources, scoring, the approval and payment records, billing, invite-only creator campaigns with `OutcomeRewardsEscrow`, the x402 payment code, the research API server and the shared toolkit. Those parts were adapted to Celo and aren't counted in the table.
+
+### Tracks
+
+| Track | What GrowTendril does | Where it stands |
+|---|---|---|
+| **Altana Agent Wallets** | The owner's passkey wallet gives the agent a key with a spending cap, an allowlist of functions and an end date, and can take it back at any time | Live on mainnet: a wallet gave the agent its key and sent a payment on November 26 |
+| **Stablecoin Corridors (Textile FX)** | Pays creators in cNGN, IDRX, wARS, wBRL, wMXN or wCOP. The workspace contract converts and delivers in one transaction | Built and tested on a fork. First mainnet conversion still to come |
+| **Self Agent ID** | The agent proves a verified human stands behind it when it buys research, and the research API serves only agents that can prove the same | Built and tested. Passport proof and mainnet service still to come |
+
+### Entry requirements
+
+| Requirement | Where |
 |---|---|
-| **Stablecoin Corridors (Textile FX)** | Local-currency creator payouts in cNGN, IDRX, wARS, wBRL, wMXN and wCOP, converted and delivered atomically by the workspace contract |
-| **Self Agent ID** | Human-backed agent identity for buying research, and a Self-gated paid research API |
-| **Altana Agent Wallets** | Passkey-owned workspace wallets with capped, expiring agent session keys |
-
-The entry requirements are supported in the code: ERC-8004 registration (`npm run celo:register`), a public GitHub repository, and the attribution tag on every agent transaction.
-
-Open reward campaigns are how outside users meet the product: a business funds a campaign from its own wallet, and people outside the team join, do the task and get paid on Celo. See [who signs each transaction](#campaignescrow).
+| ERC-8004 registration from the agent wallet | Agent #10149, [`0xb630…7627`](https://celoscan.io/address/0xb630A602711b56B2b7AAfD0535E55a83387C7627) · [metadata](https://celo.growtendril.xyz/.well-known/agent-registration.json) |
+| Public repository | [github.com/drained69/growtendril-celo](https://github.com/drained69/growtendril-celo) |
+| Issued attribution tag | `celo_bcac2d372bd6`, added by [`attributionSuffix`](src/server/integrations/celo/client.ts#L8). Altana's relay carries it in the inner call |
+| Celo mainnet only | Chain ID 42220, the only chain the app signs for |
 
 ## Documentation
 
@@ -706,8 +739,7 @@ Open reward campaigns are how outside users meet the product: a business funds a
 |---|---|
 | [User guide](docs/USER_GUIDE.md) | Using the app, from sign-up to approving payments |
 | [Protocol notes](docs/celo/PROTOCOL.md) | Contracts, trust model, invariants and known limits |
-| [Mainnet runbook](docs/celo/MAINNET_RUNBOOK.md) | Deploying and launching on Celo mainnet, step by step |
-| [Launch guide](docs/celo/LAUNCH.md) | Hosting, identity, Self, Textile FX, Altana and the research API |
+| [Deployment guide](docs/celo/DEPLOYMENT.md) | Running your own copy: contracts, hosting, identity, Self, Textile FX, Altana and the research API |
 | [Validation](docs/celo/VALIDATION.md) | Test results and what is not yet verified |
 
 ## Contributing

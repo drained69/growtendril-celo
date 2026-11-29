@@ -1,215 +1,145 @@
-> This is the Celo deployment guide. The operator must first complete [Celo setup](celo/LAUNCH.md). The server signer is dedicated to one workspace; Self registration and mainnet funding are required for verified research purchases.
-
 # How to use GrowTendril
 
-GrowTendril finds people who are ready to buy what you sell, shortlists the creators your customers
-already follow, proposes small growth experiments, and — only when you approve — pays people in
-USDC on Celo. This guide walks through it from sign-up to measuring results.
+GrowTendril finds people who are ready to buy what you sell and creators your customers already follow. It suggests small paid tests, pays people in digital dollars on Celo only after you say yes, and shows you what worked.
+
+Open [celo.growtendril.xyz](https://celo.growtendril.xyz) to follow along.
 
 ---
 
-## Where your money goes
+## The two places your money goes
 
-GrowTendril keeps two separate pots of money. Knowing which is which answers most questions.
+USDC is a digital dollar: 1 USDC is worth $1. GrowTendril uses it on the Celo network, and keeps two pots apart.
 
-| | **Credit** (pays GrowTendril) | **Workspace wallet** (your growth budget) |
+| | **Credit** (pays GrowTendril) | **Payout account** (pays people) |
 |---|---|---|
-| What it's for | Running the product: market scans, influencer reports, campaign briefs | Paying creators, bounty winners and data sellers for your experiments |
-| Where you send USDC | GrowTendril's billing address on Celo (use the address shown on your Celo payment page) | Your workspace's own wallet address on Celo (shown on the **Wallet** page) |
-| Who controls it | Becomes prepaid credit on your account | A dedicated server-controlled wallet explicitly bound to your workspace |
-| How it leaves | Each service deducts its fixed price when it runs: scan **0.5 USDC**, creator report **0.75 USDC**, campaign brief **0.5 USDC** (first draft per creator free). Failed services are refunded automatically. | Only three ways: **(1)** a payment you approve to a named recipient, **(2)** a research purchase within limits you enabled, **(3)** you withdraw it to your own address |
-| Limits | — | Every payment stays within your workspace's per-payment ceiling and mission budget. The ceiling starts at **10 USDC** and is editable in Settings. Payments taking the day's total above the daily limit ask you first; creator payouts always ask you first. |
-| Proof | Receipt email with the Celo transaction | A receipt for every payment, checked against Celo; mismatches are flagged |
+| What it's for | Scans, creator reports and campaign briefs | Creators, customers and others you pay to help you grow |
+| Where to find it | **Billing** | **Payout account** |
+| Who controls it | Prepaid, like phone credit | You. Only your own wallet can take money out |
+| How it's spent | A fixed price each time a service runs. A service that fails is refunded automatically | Only after you approve a payment, or on research you allowed, within your monthly budget and largest single payment |
 
-Browsing, the growth plan, exports, settings and teammates are free. Credit never expires.
+| Service | Price |
+|---|---|
+| Scan for customers | 0.50 USDC |
+| Creator report | 0.75 USDC |
+| Campaign brief | 0.50 USDC (the first draft for each creator is free) |
 
-> **Network:** live payments use **Celo mainnet** (chain 42220). USDC is an ERC-20 token; CELO pays the network fee
-> token, so keep a few cents of extra USDC in any wallet you send from.
+Browsing, your growth plan, exports, settings and teammates are free. Credit doesn't expire.
 
 ---
 
 ## 1. Create your account
 
-1. Go to **growtendril.xyz** and click **Start a mission**.
-2. Sign up with **Continue with Google**, or with your name, email and a password.
-3. If you used email, enter the **6-digit code** we email you (valid 10 minutes).
+1. On the home page, click **Start free**.
+2. Sign up with Google, or with your name, email and a password. Email accounts confirm the address with a 6-digit code.
 
-## 2. Set up your workspace (about a minute)
+## 2. Set up your workspace
 
-1. On **Start with your website**, paste your site's address (e.g. `yourshop.com`).
-2. Pick who your customers are (or let GrowTendril decide) and click **Set everything up**.
-3. GrowTendril reads your public pages and fills in what you sell, who it's for, what customers
-   search for, your competitors and location. It also creates a first **mission** (a goal with a
-   budget ceiling) and safe spending rules — every payment asks you first.
-4. Prefer to check each part? Click **Set up step by step** instead: Product → Customer → Mission → Autonomy.
+1. Paste your website's address. GrowTendril reads your public pages and fills in what you sell, who it's for and what your customers search for.
+2. Check what it understood, then set your **goal** and your **monthly growth budget**. The budget is the most GrowTendril may spend on tests and research in a month. You don't have to add money yet.
+3. No website? Choose **Set up step by step** and fill it in yourself.
 
-Everything here can be changed later in **Settings**.
+Everything can be changed later in **Settings**.
 
-## 3. Add credit (to run scans)
+## 3. Add credit
 
-1. Open **Billing** (the **Top up** button in the sidebar, or the credit badge).
-2. Choose an amount (from **0.5 USDC**) and click **Continue to payment**.
-3. You'll see an exact amount such as `5.001721 USDC` — the last digits identify your payment.
-   Pay it one of two ways:
-   - **Pay with browser wallet** (MetaMask, Rabby…): GrowTendril adds Celo to your wallet if needed and
-     asks you to confirm the transfer.
-   - **From any wallet or exchange:** send the exact amount of USDC **on Celo** to the address shown,
-     then (optionally) paste the transaction hash under *Already sent it?*.
-4. The page watches Celo and confirms within seconds. The credit appears on your balance and you get a
-   receipt by email.
+1. Open **Billing**, choose an amount (from 0.50 USDC) and continue to payment.
+2. You'll see an exact amount, such as `5.001721 USDC`. The last digits identify your payment, so send exactly that amount of USDC **on Celo**, from a browser wallet or from any wallet or exchange.
+3. The page watches Celo and adds the credit when the payment arrives.
 
-> Sent a rounded amount or paid after the request expired? Paste the transaction hash on that
-> request's page. Any payment of at least the requested amount to the billing address counts.
+If you sent a rounded amount or paid late, paste the transaction hash on that payment's page. A payment of at least the requested amount to the billing address still counts.
 
-## 4. Run your first scan
+## 4. Scan for customers
 
-1. On **Overview**, click **Scan for customers · 0.5 USDC** (also in the top bar).
-2. The operator reads your sources (Reddit, Bluesky, Hacker News, YouTube, GitHub for developer
-   products, plus X and RSS if configured), scores what it finds and updates your plan. Watch it in
-   **Scan history** — a scan usually takes under a minute.
-3. Want it to run on its own? Set **Autopilot** (top bar) to daily, every 6 hours or hourly — each run
-   is one 0.5 USDC scan, and autopilot simply waits if your credit runs out.
+Click **Scan for customers** in the top bar. GrowTendril reads public sources (Reddit, Bluesky, Hacker News, YouTube, GitHub, X and RSS, depending on what's connected), scores what it finds, updates your growth plan and suggests tests. **Scan history** shows every scan.
 
-## 5. Read what it found
+To scan on a schedule, turn on **Autopilot** (hourly, every 6 hours or daily). Each run is one scan at the normal price, and Autopilot waits if your credit runs out.
 
-| Page | What you'll see |
+## 5. See what it found
+
+| Page | What it shows |
 |---|---|
-| **Discover** | The raw posts it read, each linked to its source |
-| **Customers** | Companies and people showing buying intent, with the score breakdown and the posts behind it |
-| **Narratives** | Topics in your market that are emerging, accelerating or fading |
-| **Creators** | People who post about your space, ranked by relevance, recency, engagement quality and authenticity (bots are flagged) — not follower count |
-| **Influencer report** | Shortlist with contact routes and a drafted first message (refresh: 1.5 USDC) |
-| **Opportunities** / **Growth plan** | What to do next, who to reach, what each test would cost — exportable |
+| **Overview** | What needs you, and the next step |
 | **Daily brief** | A one-page summary of what changed |
+| **Discover** | The posts it read, each linked to its source |
+| **Customers** | People and companies showing they want to buy, and why |
+| **Trends** | Topics in your market that are growing or fading |
+| **Creators** | People who post about your market, ranked by relevance and real engagement instead of follower count |
+| **Creator report** | A shortlist with how to reach each one and a first message to send |
+| **Opportunities** and **Growth plan** | What to do next, who to reach and what each test would cost |
 
-GrowTendril never messages anyone for you — it drafts, you send.
+GrowTendril never messages anyone for you. It drafts, you send.
 
-## 6. Set up your workspace wallet (only needed to pay people)
+## 6. Set up your Payout account
 
-1. Open **Wallet** and click **Attach configured Celo wallet**. Your workspace gets its own address.
-2. Copy that address and send it Celo USDC from your own wallet or exchange (on the **Celo** network).
-   The balance appears on the Wallet page.
-3. **Kill switch:** **Freeze spending** on the Wallet page stops every payment instantly until you resume.
+You only need this to pay people.
 
-## 7. Choose your spending rules
+1. Open **Payout account** and connect your own wallet, such as MiniPay, Valora or MetaMask, with a few cents of CELO for network fees.
+2. Click **Create my Payout account**. It's a contract on Celo that only your wallet controls. GrowTendril can suggest payments to it, and it enforces your limits.
+3. Click **Add money** and send it USDC. Add USD₮ only if you'll pay creators in their local currency.
+4. Confirm this month's budget when the page asks. That makes the contract enforce it.
 
-In **Settings → Spend policy** you set how much the agent may do on its own:
+**Another option: a passkey wallet.** It's opened with your fingerprint, face or screen lock instead of a wallet app. You keep the money, and give GrowTendril a key that can spend only up to the cap you choose, until the date you choose. **Take back GrowTendril's key** ends it at any time.
 
-- By default **every payment asks you first**.
-- You can allow small research purchases (buying data about a company) to run automatically under a limit.
-- **Creator payouts always need your approval.**
-- Set **Per-payment hard ceiling** to the largest payment your workspace may make. New workspaces start at **10 USDC**; raise it to fit your real operating budget. Approval cannot override this ceiling or the mission and experiment budgets.
-- The **Daily limit** controls automatic spending: a payment that takes the day's total above it needs your approval. You may approve payments above this total.
+## 7. Choose your budget and limits
 
-For larger payments, set a mission budget that covers the planned work, choose a per-payment ceiling that fits it, and fund the workspace wallet. Raising these limits does not add USDC. Existing workspaces keep their current effective limits until an owner or admin explicitly saves new rules.
+In **Settings → Budget**:
 
-## 8. Run experiments and campaigns
+- **Monthly growth budget:** the most GrowTendril may spend on tests and research in a month. Unspent money doesn't roll over, and a new month starts by itself.
+- **Largest single payment:** nothing bigger can be paid, even with your OK. GrowTendril suggests a quarter of the monthly budget, up to $50.
+- **Let GrowTendril buy research on its own:** off by default. If you turn it on, set the most it may spend a month.
 
-**Experiments** — GrowTendril proposes tests from your opportunities, each with a hypothesis, a
-tracked link, a budget, a time limit and a stop condition. Open one to set who gets paid (for
-non-creator work), record delivery, and see results.
+The daily limit is set from these (three largest payments). **Payments to people always need your OK, and that can't be turned off.** When you change a limit, the Payout account page asks your wallet to confirm it, so the contract enforces the new one.
 
-**Reward campaigns** (anyone with the link can join and get paid):
+## 8. Run a test
 
-A reward campaign pays a fixed amount to each person who does something for your business, such as
-posting about it with their personal code. USDC is a digital dollar: 1 USDC = $1.
+A test is one small paid experiment, such as a creator's post. Open **Tests → Start a test**, or start from any opportunity.
 
-1. Open **Campaigns → New reward campaign**. Say what people should do, how they prove it (a post on X,
-   Bluesky, YouTube, TikTok or any public page), any words the post must include (for example `#ad`),
-   the reward per person, how many people, and how many days it runs. The page shows the total you'll
-   set aside.
-2. **Set the money aside.** Use a wallet on Celo, such as MiniPay, Valora or MetaMask, with the total in
-   USDC and a few cents of CELO for fees. Before anything is sent, the page checks the campaign
-   contract. Your wallet asks twice: once to allow the exact amount, once to set it aside. The money
-   sits in the campaign contract, not with GrowTendril, and can only go to approved people or back to you.
-3. **Share the link** shown on the campaign page. People who join sign your terms with their payout
-   wallet (free, no money moves) and get a personal code to put in their post.
-4. **GrowTendril checks each claim**, usually within a minute: the person signed, it's on time, there's a
-   spot left, nobody sent the same link, and the post shows their code and your required words.
-   - A post that is clearly missing the code or words is sent back, and the person can fix it (3 tries).
-   - Anything GrowTendril can't read or isn't sure about waits for you under **Needs you**:
-     **Approve** or **Turn down**.
-   - With **Automatic approval** on, claims that pass every check are approved for you. Turn it off to
-     approve each one yourself.
-5. **The 3-day hold.** An approved reward waits 3 days before it's paid. During that time you can
-   **Object** from your wallet, and the money goes back into the campaign. After the hold, the person
-   has a day to collect it from their own wallet; if they don't, GrowTendril sends it to them.
-   You get an email when a claim needs you, and if Celo ever shows a reward GrowTendril didn't
-   approve, the campaign page warns you while there's still time to object.
-6. **Take back unused money** from the campaign page, 7 days after the campaign ends. **Stop taking new
-   people** ends a campaign early; rewards already approved still finish.
+Each test says what it should achieve, what it costs and how you'll know it worked. If the cost fits your largest single payment, it's paid once. If not, half is paid now and half when the work is live. Before launching, check who gets paid and their payout address.
 
-You stay in control: **Remove GrowTendril's permission** on the campaign page stops it approving any
-more rewards in that campaign. You then approve each reward from your own wallet. Object, Remove
-permission and Take back unused money must be sent from the wallet that set the money aside. For now
-a campaign can pay at most 50 USDC per person and 500 USDC in total.
+When you launch a test, its payment goes to **Approvals**. Nothing is paid until you say yes.
 
-**What people who join see:** the campaign page (`/join/…`) explains the task, the reward, the 3-day
-hold and that the money is already set aside, with a link to it on Celoscan. After signing up they:
-agree and sign, do the task with their code, send the link, and see their status until they're paid.
-They get an email when they're approved and when they're paid, and can press **Collect now** once the
-hold is over. People on your own team can't join your campaigns.
+## 9. Run a reward campaign
 
-**Invite-only creator campaigns** (to invite specific creators you choose):
+A reward campaign pays a fixed amount to anyone with your link who does something for your business, such as posting with their personal code.
 
-1. Open **Campaigns**, then **Invite-only creator campaigns**, and create a campaign: topic, platform, brief, number of creators and the reward rules.
-2. Open the campaign and **Invite a creator** from your shortlist. You get a private link — send it to them yourself.
-3. The creator opens the link, accepts the terms, and gives their **payout address** and an ownership proof.
-4. You **verify** the creator. They submit their post through their link.
-5. After the campaign window, **review** the post (quality score); GrowTendril calculates the reward
-   from the published rules and the tracked customer actions, and proposes the payment.
+1. **Create it.** Open **Campaigns → New reward campaign**. Say what people should do, how they prove it (a post on X, Bluesky, YouTube, TikTok or any public page), any words the post must include, the reward per person, how many people and how many days. The page shows the total you'll set aside.
+2. **Set the money aside.** Your wallet asks twice: once to allow the exact amount, once to set it aside. Before anything is sent, the page checks that it's talking to the reviewed campaign contract. The money sits in that contract, not with GrowTendril, and can only go to approved people or back to you.
+3. **Share the link.** People who join sign your terms with their payout wallet (free, no money moves) and get a personal code for their post.
+4. **Claims are checked,** usually within a minute: the person signed, it's on time, a spot is left, nobody sent the same link, and the post shows their code and your required words. A post missing something is sent back to fix. Anything unclear waits for you under **Needs you**. With **Automatic approval** on, claims that pass every check are approved for you.
+5. **Every approved reward waits 3 days.** During that time you can **Object** from your wallet, and the money goes back into the campaign. After the hold, the person has a day to collect it themselves; if they don't, GrowTendril sends it.
+6. **Take back unused money** 7 days after the campaign ends. You can stop taking new people earlier, and approved rewards still finish.
 
-The reward pool must fit the campaign and mission budgets, and each creator's total reward must fit
-the workspace's per-payment ceiling. Raise that ceiling in **Settings → Spend policy** before creating
-a campaign with higher rewards. Every creator payment still needs your approval.
+**Remove GrowTendril's permission** on the campaign page stops it approving any more rewards there. If Celo ever shows a reward GrowTendril didn't approve, you get an email while there's still time to object. For now, a campaign can pay at most 50 USDC per person and 500 USDC in total.
 
-## 9. Approve payments
+**Invite-only creator campaigns** are for creators you pick yourself. Open **Campaigns → Invite-only creator campaigns**, create one, and send each creator their private link. They accept the terms and give a payout address, you verify them, they post, you review the post, and the payment waits for your approval.
 
-Every payment that needs you appears in **Approvals** (the bell lights up, and Slack/Discord if
-connected). Each request shows:
+## 10. Approve payments
 
-- **who** gets paid (address, creator handle, whether you've paid them before, who set the address and when),
-- **how much** and **why** (the experiment and its numbers),
-- the **policy checks** that passed or failed.
+Payments waiting for you are in **Approvals**. Each one shows who gets paid, how much, why, and which of your limits it was checked against.
 
-Click **Approve** to pay or **Reject**. Approved payments are sent from your workspace wallet in USDC
-on Celo. GrowTendril marks a payment **settled** only after Celo shows the exact amount reaching that
-address. Every payment has a receipt under **Receipts** (and **Payment activity**) with its
-Celo transaction link.
+Approve or reject it. With a Payout account, you confirm in your own wallet after it shows the amount and recipient. GrowTendril marks a payment as settled only after Celo shows the exact amount reaching that address. Every payment has a receipt under **Receipts** with a link to the transaction.
 
-> Safety: if someone changes a payout address, that same person can't approve a payment to the new
-> address for 24 hours — the most common way payments go to the wrong person.
+If someone on your team changes a payout address, that person can't approve a payment to the new address for 24 hours.
 
-## 10. Measure what worked
+## 11. Pay in someone's own currency
 
-1. Share each experiment's **tracked link** — visits are counted automatically.
-2. Connect your site or app: **Integrations → Inbound events** gives you a signed webhook. Send events
-   such as `signup` or `purchase` with the visitor's `gos_ref` and your own customer ID as `visitorId`
-   (add `value` on purchases).
-3. **Customer value** then shows, per campaign: referred customers, how many activated, paid and came
-   back, recorded revenue, **confirmed spend**, **cost per paying customer**, payback, and a plain
-   recommendation (*continue testing*, *improve the funnel*, or *stop spending*).
+On a creator's profile, choose their payout currency: Nigerian naira, Indonesian rupiah, Argentine, Mexican or Colombian pesos, or Brazilian reais. GrowTendril converts USD₮ through Textile FX and delivers the local digital currency. Each conversion needs your OK and delivers at least the minimum you approved.
 
-## 11. Get notified
+## 12. Measure what worked
 
-**Integrations → Outbound notifications:** add a Slack or Discord webhook (or your own signed JSON
-endpoint) to be told about approval requests, settled or failed payments, finished scans and creator
-posts. Use **Send test** to check it.
+1. Share each test's **tracked link**. Visits are counted automatically.
+2. To count signups and purchases, connect your site in **Integrations** and send the events from your server.
+3. **Customer value** shows, for each campaign, how many people came, signed up, paid and returned, what each paying customer cost, and whether to continue, improve or stop.
 
-## 12. Invite your team
+## 13. Your team and alerts
 
-**Team → Invite a teammate** by email with a role. Owners and admins can change rules and approve; teammates use
-the workspace owner's credit.
+Invite teammates in **Team**, as admin, member or viewer. In **Integrations** you can add a Slack or Discord webhook, or your own signed endpoint, for approvals, payments, scans and posts.
 
-## 13. Take your money out
+## 14. Stop payments, or take your money out
 
-The owner can withdraw unused USDC from the workspace wallet at any time:
-1. **Wallet → Withdraw USDC**: enter the amount (or **Max**) and your Celo address — twice, to catch typos.
-2. Click **Email me a confirmation code**. The code only works for exactly that amount and address.
-3. Enter the code and click **Withdraw**. You get a receipt, an email, and the Celo transaction link.
-
-CELO for network fees is separate from USDC. Money already committed to a payment in progress
-can't be withdrawn until it finishes.
+- **Stop everything:** pause all payments on **Payout account**. Nothing is paid until you turn payments back on.
+- **Remove GrowTendril:** **Remove GrowTendril's access** stops it suggesting payments to your account.
+- **Take money out:** on **Payout account**, enter an amount and click **Take out**, or **Take money out** for a passkey wallet. You sign with your own wallet or passkey. Money set aside for an approved payment stays until it's paid or rejected.
 
 ---
 
@@ -217,14 +147,15 @@ can't be withdrawn until it finishes.
 
 | I want to… | Go to |
 |---|---|
-| Add credit | **Billing → Continue to payment** |
-| Run a scan now | **Overview → Run cycle** |
-| Run scans automatically | **Autopilot** (top bar) |
-| Fund payments to creators | **Wallet** → copy address → send Celo USDC |
-| Pay people who post about you | **Campaigns → New reward campaign** |
-| Stop a reward before it's paid | The campaign page → **Object** (within 3 days of approval) |
-| Stop all payments | **Wallet → Freeze spending** |
+| Add credit | **Billing** |
+| Find customers now | **Scan for customers** (top bar) |
+| Scan on a schedule | **Autopilot** (top bar) |
+| Pay people who post about me | **Campaigns → New reward campaign** |
+| Start a small paid test | **Tests → Start a test** |
 | Approve or reject a payment | **Approvals** |
-| See proof of a payment | **Receipts** or **Payment activity** |
-| Change limits | **Settings** |
-| Withdraw my USDC | **Wallet → Withdraw USDC** |
+| Add money to pay people | **Payout account → Add money** |
+| Change my budget or limits | **Settings → Budget** |
+| Stop all payments | **Payout account** |
+| Stop one campaign reward | The campaign page → **Object**, within 3 days |
+| See proof of a payment | **Receipts** |
+| Take my money out | **Payout account** |

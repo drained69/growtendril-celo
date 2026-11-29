@@ -36,7 +36,8 @@ Browsing, your growth plan, exports, settings and teammates are free. Credit doe
 
 1. Paste your website's address. GrowTendril reads your public pages and fills in what you sell, who it's for and what your customers search for.
 2. Check what it understood, then set your **goal** and your **monthly growth budget**. The budget is the most GrowTendril may spend on tests and research in a month. You don't have to add money yet.
-3. No website? Choose **Set up step by step** and fill it in yourself.
+3. If GrowTendril can't read your website, paste the text from it and click **Build from this text**.
+4. No website? Choose **Set up step by step** and fill it in yourself.
 
 Everything can be changed later in **Settings**.
 

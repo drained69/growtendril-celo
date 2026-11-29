@@ -44,11 +44,13 @@ export function priced(label: string, service: ServiceKey): string {
 }
 
 /**
- * Why a transaction hash didn't pay an invoice. "pending": Celo hasn't mined it yet, so check again.
- * "final": it never will (it failed, or it can't pay this invoice), so stop waiting for it.
+ * Why a transaction hash didn't pay an invoice.
+ * "pending": Celo hasn't mined it yet, so check again.
+ * "not_paid": it is mined and no USDC reached us, so paying again is safe.
+ * "review": USDC moved, but it can't pay this invoice, so paying again could cost twice.
  */
 export class InvoiceTxError extends Error {
-  constructor(readonly state: "pending" | "final", message: string) {
+  constructor(readonly state: "pending" | "not_paid" | "review", message: string) {
     super(message);
   }
 }
@@ -268,20 +270,21 @@ export async function checkInvoice(db: DB, inv: Invoice, appUrl?: string): Promi
  * invoice too, so a slow payer isn't stranded.
  */
 export async function payInvoiceWithTx(db: DB, inv: Invoice, txHash: string, appUrl?: string, expectedFrom?: string): Promise<{ paid: boolean }> {
-  if (!isTxHash(txHash)) throw new InvoiceTxError("final", "That doesn't look like a transaction hash (0x followed by 64 characters).");
+  if (!isTxHash(txHash)) throw new InvoiceTxError("not_paid", "That doesn't look like a transaction hash (0x followed by 64 characters).");
   if (inv.status === "paid") return { paid: true };
   const p = await paymentInTx(txHash, inv.payTo);
   if (!p) {
-    if ((await txOutcome(txHash)) === "reverted") throw new InvoiceTxError("final", "That payment failed on Celo, so no USDC moved. Only the network fee was spent. The usual cause is not enough USDC in the sending wallet. Add USDC and pay again.");
+    if ((await txOutcome(txHash)) === "reverted") throw new InvoiceTxError("not_paid", "That payment failed on Celo, so no USDC moved. Only the network fee was spent. The usual cause is not enough USDC in the sending wallet. Add USDC and pay again.");
     throw new InvoiceTxError("pending", "We can't find a successful transaction with that hash on Celo yet. If you just sent it, wait a few seconds and try again.");
   }
-  if (expectedFrom && p.from.toLowerCase() !== expectedFrom.toLowerCase()) throw new InvoiceTxError("final", "The Celo payment did not come from this workspace wallet.");
+  if (expectedFrom && p.from.toLowerCase() !== expectedFrom.toLowerCase()) throw new InvoiceTxError("review", "The Celo payment did not come from this workspace wallet.");
   const [used] = await db.select({ id: s.billingInvoices.id }).from(s.billingInvoices).where(eq(s.billingInvoices.txHash, txHash.toLowerCase()));
-  if (used && used.id !== inv.id) throw new InvoiceTxError("final", "That transaction has already paid another invoice.");
-  if (p.blockNumber < BigInt(inv.fromBlock)) throw new InvoiceTxError("final", "That transaction happened before this invoice was created, so it can't pay it.");
-  if (p.amountMicro === 0 && p.from.toLowerCase() === inv.payTo.toLowerCase()) throw new InvoiceTxError("final", "That transaction came from GrowTendril's billing address itself, so no money arrived. Pay from a different wallet.");
+  if (used && used.id !== inv.id) throw new InvoiceTxError("review", "That transaction has already paid another invoice.");
+  if (p.blockNumber < BigInt(inv.fromBlock)) throw new InvoiceTxError("review", "That transaction happened before this invoice was created, so it can't pay it.");
+  if (p.amountMicro === 0 && p.from.toLowerCase() === inv.payTo.toLowerCase()) throw new InvoiceTxError("not_paid", "That transaction came from GrowTendril's billing address itself, so no money arrived. Pay from a different wallet.");
   if (p.amountMicro < inv.priceMicro) {
-    throw new InvoiceTxError("final", p.amountMicro === 0 ? `That transaction didn't send USDC to ${inv.payTo}.` : `That transaction sent ${fmtUsdc(p.amountMicro)}; this top-up is ${fmtUsdc(inv.priceMicro)}.`);
+    if (p.amountMicro === 0) throw new InvoiceTxError("not_paid", `That transaction didn't send USDC to ${inv.payTo}.`);
+    throw new InvoiceTxError("review", `That transaction sent ${fmtUsdc(p.amountMicro)}; this top-up is ${fmtUsdc(inv.priceMicro)}.`);
   }
   // A payment of another person's exact invoice amount is theirs, even if it hasn't been matched yet:
   // without this, anyone who saw the hash could paste it into their own invoice and take the credit.
@@ -291,7 +294,7 @@ export async function payInvoiceWithTx(db: DB, inv: Invoice, txHash: string, app
       .from(s.billingInvoices)
       .where(and(eq(s.billingInvoices.payTo, inv.payTo), eq(s.billingInvoices.amountMicro, p.amountMicro), inArray(s.billingInvoices.status, ["pending", "expired"]), sql`${s.billingInvoices.userId} <> ${inv.userId}`, gt(s.billingInvoices.createdAt, new Date(Date.now() - 7 * 86_400_000))))
       .limit(1);
-    if (owner) throw new InvoiceTxError("final", "That transaction matches another top-up request. If it's yours, open that request from Billing and check the transaction there.");
+    if (owner) throw new InvoiceTxError("review", "That transaction matches another top-up request. If it's yours, open that request from Billing and check the transaction there.");
   }
   await settle(db, inv, { txHash, from: p.from, amountMicro: p.amountMicro }, appUrl);
   return { paid: true };

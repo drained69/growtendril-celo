@@ -10,6 +10,7 @@ import { keepValues } from "@/components/ui/submit";
 import { toDataSuffix } from "@celo/attribution-tags";
 import { balanceOfCalldata, transferCalldata } from "@/lib/erc20";
 import { fmtUsdc } from "@/lib/money";
+import { clearAttempt, loadAttempt, passkeySendOutcome, relayFailureIsFinal, RETRY_AFTER_MS, saveAttempt, walletSendOutcome, type PaymentAttempt } from "@/lib/payment-attempt";
 
 type Eip1193 = { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> };
 declare global {
@@ -18,16 +19,30 @@ declare global {
   }
 }
 
+/** Every digit: a rounded shortfall can leave a payer a fraction of a cent short. */
+const exact = (micro: number) => `${(micro / 1e6).toFixed(6)} USDC`;
+
 /** The owner's Altana passkey wallet, when the selected workspace uses one. */
 export interface AltanaPayer { address: string; balanceMicro: number | null }
 
 export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: number; usdc: string; chainId: number; rpcUrl: string; explorer: string; attributionCode: string | null; next: string; altana?: AltanaPayer | null }) {
   const router = useRouter();
-  const [status, setStatus] = useState<"waiting" | "sending" | "confirming" | "paid">("waiting");
+  const [status, setStatus] = useState<"waiting" | "sending" | "confirming" | "unclear" | "paid">("waiting");
   const [sentHash, setSentHash] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [watchError, setWatchError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  // A payment that may have gone through: paying again is held back until it is resolved.
+  const [unclear, setUnclear] = useState<{ title: string; message: string; from: string; retryAt: number } | null>(null);
+  const [now, setNow] = useState(0);
+  const [rechecking, setRechecking] = useState(false);
+  // Watching starts once an earlier payment has been looked up: its own transaction is the quickest
+  // thing to check, and these calls run one at a time.
+  const [ready, setReady] = useState(false);
+  const attempt = useRef<PaymentAttempt | null>(null);
+  /** Completed looks on Celo that found no payment, and whether "pay again" is taking its final one. */
+  const looks = useRef(0);
+  const finalLook = useRef(false);
   const [state, action, pending] = useActionState(payWithTxAction.bind(null, p.invoiceId), null);
   const done = useRef(false);
   const mounted = useRef(true);
@@ -40,17 +55,30 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
   const finish = useCallback(() => {
     if (done.current || !mounted.current) return;
     done.current = true;
+    clearAttempt(p.invoiceId);
     setStatus("paid");
     toast.success("Payment confirmed on Celo", "The credit is on your balance.");
     redirectTimer.current = setTimeout(() => router.push(p.next), 1200);
-  }, [router, p.next]);
+  }, [router, p.next, p.invoiceId]);
 
-  /** A sent payment that can never pay this invoice: say why and let the payer try again. */
-  const failed = useCallback((message: string) => {
+  /** No USDC moved, for certain: say why and let the payer try again. */
+  const notPaid = useCallback((message: string | null) => {
+    attempt.current = null;
+    clearAttempt(p.invoiceId);
     if (done.current || !mounted.current) return;
     setSentHash(null);
+    setUnclear(null);
     setStatus("waiting");
     setSendError(message);
+  }, [p.invoiceId]);
+
+  /** USDC may have moved. Keep watching, and don't offer to pay again yet. */
+  const hold = useCallback((title: string, message: string) => {
+    if (done.current || !mounted.current) return;
+    const a = attempt.current ?? { startedAt: Date.now(), from: "" };
+    setNow(Date.now());
+    setUnclear({ title, message, from: a.from, retryAt: a.startedAt + RETRY_AFTER_MS });
+    setStatus("unclear");
   }, []);
 
   useEffect(() => {
@@ -61,20 +89,53 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
     };
   }, []);
 
+  // A payment started here earlier (the page was closed or reloaded) is picked up where it was left.
+  const resume = useCallback((a: PaymentAttempt) => {
+    attempt.current = a;
+    if (a.hash) {
+      setSentHash(a.hash);
+      setStatus("confirming");
+    } else hold("We can’t tell whether your last payment went through", "You started a payment for this invoice and the page closed before it finished.");
+  }, [hold]);
+  useEffect(() => {
+    const a = loadAttempt(p.invoiceId);
+    if (a) resume(a);
+    setReady(true);
+  }, [p.invoiceId, resume]);
+
+  useEffect(() => {
+    if (!unclear) return;
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, [unclear]);
+
   // Watch Celo every few seconds while the page is open: for any matching transfer, and for the
   // transaction this page sent, which may also fail onchain.
   useEffect(() => {
+    if (!ready) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let ticks = 0;
+    let ended = false;
     const tick = async () => {
       if (stopped || done.current) return;
       try {
+        // Calls run one at a time; don't queue in front of someone waiting for an answer.
+        if (finalLook.current) return;
         if (sentHash) {
           const sent = await checkSentPaymentAction(p.invoiceId, sentHash);
           if (stopped || done.current) return;
           if (sent.ok && sent.data?.state === "paid") return finish();
-          if (sent.ok && sent.data?.state === "failed") return failed(sent.message ?? "That payment can't pay this invoice.");
-          if (!sent.ok) setWatchError(sent.error);
+          if (sent.ok && sent.data?.state === "not_paid") return notPaid(sent.message ?? "No USDC arrived from that payment.");
+          if (sent.ok && sent.data?.state === "review") {
+            hold("Your payment needs a look before you pay again", `${sent.message ?? "That payment can't pay this invoice."} Your USDC did move, so don't send it again until this is sorted out.`);
+            ended = true;
+            return;
+          }
+          setWatchError(sent.ok ? null : sent.error);
+          // A public node can miss a transaction it has, so ask about it again soon. The slower scan
+          // runs now and then, for a wallet that replaced the transaction with a new one.
+          if (++ticks % 4) return;
         }
         const r = await checkInvoiceAction(p.invoiceId);
         if (stopped || done.current) return;
@@ -82,23 +143,61 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
         if (r.ok && r.data?.status === "expired") {
           setExpired(true);
           setWatchError("This invoice expired. If you already sent USDC, check its transaction hash below; otherwise create a new invoice from Billing.");
+          ended = true;
           return;
         }
+        if (r.ok) looks.current++;
         if (!sentHash) setWatchError(r.ok ? null : r.error);
       } catch {
         if (!stopped) setWatchError("Couldn’t check Celo right now. Checking will retry automatically; you can also verify your transaction below.");
+      } finally {
+        if (!stopped && !done.current && !ended) timer = setTimeout(tick, sentHash ? 5000 : 6000);
       }
-      if (!stopped && !done.current) timer = setTimeout(tick, sentHash ? 5000 : 6000);
     };
     void tick();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [p.invoiceId, sentHash, finish, failed]);
+  }, [p.invoiceId, ready, sentHash, finish, notPaid, hold]);
 
   useEffect(() => {
     if (state?.ok) finish();
   }, [state, finish]);
 
+  /** Records the payment before it is sent. False when one is already in flight, here or in another tab. */
+  const begin = (from: string) => {
+    const other = attempt.current ?? loadAttempt(p.invoiceId);
+    if (other) {
+      resume(other);
+      return false;
+    }
+    attempt.current = { startedAt: Date.now(), from };
+    looks.current = 0;
+    saveAttempt(p.invoiceId, attempt.current);
+    return true;
+  };
+
+  /** Only when the payer has checked their wallet. Looks on Celo once more first. */
+  const payAgain = async () => {
+    setRechecking(true);
+    finalLook.current = true;
+    try {
+      // A public node can miss a payment it has, so one "not found" isn't enough to risk paying twice:
+      // it takes three, counting the ones the page already made, and the last is always fresh.
+      do {
+        const r = await checkInvoiceAction(p.invoiceId);
+        if (r.ok && r.data?.paid) return finish();
+        if (!r.ok) return setWatchError(r.error);
+      } while (++looks.current < 3);
+      notPaid(null);
+    } catch {
+      setWatchError("Couldn’t check Celo just now, so paying again is still off. Try once more in a moment.");
+    } finally {
+      finalLook.current = false;
+      setRechecking(false);
+    }
+  };
+
   const sent = (hash: string) => {
+    if (attempt.current) saveAttempt(p.invoiceId, (attempt.current = { ...attempt.current, hash }));
     setWatchError(null);
     setSentHash(hash);
     setStatus("confirming");
@@ -144,31 +243,26 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
         const balance = BigInt(raw);
         if (balance < BigInt(p.amountMicro)) {
           setStatus("waiting");
-          setSendError(`This wallet has ${fmtUsdc(Number(balance))} on Celo, and this payment needs ${fmtUsdc(p.amountMicro)}. Add at least ${fmtUsdc(p.amountMicro - Number(balance))} of USDC on Celo to it, or pay from another wallet.`);
+          setSendError(`This wallet has ${exact(Number(balance))} on Celo, and this payment needs ${exact(p.amountMicro)}. Add at least ${exact(p.amountMicro - Number(balance))} on Celo to it, or pay from another wallet.`);
           return;
         }
       }
       if (!mounted.current || done.current) return;
+      if (!begin(from)) return;
       transactionRequested = true;
       const hash = (await eth.request({ method: "eth_sendTransaction", params: [{ from, to: p.usdc, data: calldata, value: "0x0" }] })) as string;
-      if (!mounted.current || done.current) return;
-      if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) {
-        setStatus("confirming");
-        toast.info("Check your wallet activity", "The wallet returned an unexpected reference. Automatic payment checking will continue; verify the transaction before sending again.");
-        return;
-      }
+      if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) return hold("We can’t tell whether your payment went through", "Your wallet answered with something that isn’t a transaction hash.");
       sent(hash);
     } catch (e) {
-      if (!mounted.current || done.current) return;
       const msg = (e as { message?: string }).message ?? String(e);
-      const cancelled = (e as { code?: number }).code === 4001 || /reject|denied|cancel/i.test(msg);
-      if (transactionRequested && !cancelled) {
-        setStatus("confirming");
-        toast.info("Payment status is unclear", "Check your wallet activity and verify its transaction hash below before sending again. Automatic checking will continue.");
-      } else {
+      const outcome = walletSendOutcome(e);
+      if (!transactionRequested) {
+        if (!mounted.current || done.current) return;
         setStatus("waiting");
-        if (!cancelled) setSendError(`The wallet couldn’t send the payment: ${msg.slice(0, 200)}`);
-      }
+        if (outcome !== "cancelled") setSendError(`The wallet couldn’t send the payment: ${msg.slice(0, 200)}`);
+      } else if (outcome === "cancelled") notPaid(null);
+      else if (outcome === "not_sent") notPaid(`The wallet couldn’t send the payment: ${msg.slice(0, 200)}`);
+      else hold("We can’t tell whether your payment went through", `Your wallet reported a problem after you approved it: ${msg.slice(0, 160)}`);
     } finally {
       sending.current = false;
     }
@@ -186,27 +280,22 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
       const { ownerFor } = await import("@/lib/altana-owner");
       const { sdk, client, owner } = await ownerFor(p.altana.address);
       if (!mounted.current || done.current) return;
+      if (!begin(p.altana.address)) return;
       submitted = true;
       const result = await client.execute({ wallet: { address: p.altana.address as Address }, signer: owner.signer, calls: [{ to: p.usdc as Address, data: calldata as Hex }], feeToken: sdk.NATIVE_TOKEN });
-      if (!mounted.current || done.current) return;
-      if (result.status === "FAILED") throw new Error("Altana's relay reported that the payment failed. No USDC moved.");
-      if (!result.transactionHash) {
-        setStatus("confirming");
-        toast.info("Payment submitted", "Altana hasn't reported the transaction yet. This page keeps checking Celo; don't pay again until it updates.");
-        return;
-      }
-      sent(result.transactionHash);
+      if (result.transactionHash) return sent(result.transactionHash);
+      if (result.status === "FAILED" && relayFailureIsFinal(result.statusCode)) return notPaid("Altana reported that the payment failed, so no USDC moved.");
+      hold("We can’t tell whether your payment went through", "Altana took the payment but hasn’t reported a transaction yet.");
     } catch (e) {
-      if (!mounted.current || done.current) return;
       const msg = (e as { message?: string }).message ?? String(e);
-      const cancelled = (e as { name?: string }).name === "NotAllowedError" || /reject|denied|cancel|not allowed/i.test(msg);
-      if (submitted && !cancelled && !/failed/i.test(msg)) {
-        setStatus("confirming");
-        toast.info("Payment status is unclear", "Check the wallet's activity on Celo before paying again. Automatic checking will continue.");
-      } else {
+      const outcome = passkeySendOutcome(e);
+      if (!submitted) {
+        if (!mounted.current || done.current) return;
         setStatus("waiting");
-        if (!cancelled) setSendError(msg.slice(0, 240));
-      }
+        if (outcome !== "cancelled") setSendError(msg.slice(0, 240));
+      } else if (outcome === "cancelled") notPaid(null);
+      else if (outcome === "not_sent") notPaid(msg.slice(0, 240));
+      else hold("We can’t tell whether your payment went through", `Something went wrong after you approved it: ${msg.slice(0, 160)}`);
     } finally {
       sending.current = false;
     }
@@ -221,9 +310,23 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
   }
 
   const busy = status === "sending" || status === "confirming";
+  const waitLeft = unclear ? Math.max(0, Math.ceil((unclear.retryAt - now) / 60_000)) : 0;
   return (
     <div className="space-y-5">
       {sendError && <Callout tone="danger" title="Payment not made">{sendError}</Callout>}
+      {unclear && <Callout tone="warn" title={unclear.title}>
+        <div className="space-y-3">
+          <p>{unclear.message}</p>
+          <p>
+            We keep checking Celo, and your credit appears here if the payment arrived.{" "}
+            {unclear.from && <>Look for it in <a href={`${p.explorer}/address/${unclear.from}#tokentxns`} target="_blank" rel="noreferrer" className="underline">your wallet&apos;s activity</a>. </>}
+            Paying again before you know could charge you twice.
+          </p>
+          <Button type="button" variant="secondary" size="sm" loading={rechecking} disabled={waitLeft > 0 || expired} onClick={payAgain}>
+            {waitLeft > 0 ? `You can pay again in ${waitLeft} min` : "No payment left my wallet. Let me pay again"}
+          </Button>
+        </div>
+      </Callout>}
       {p.altana && (
         <div className="space-y-3 rounded-[14px] border border-line bg-surface-2 p-4">
           <div className="flex items-center gap-2 text-[13px] font-semibold text-ink"><Fingerprint className="size-4" /> Pay from your Altana wallet</div>
@@ -233,14 +336,14 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
           <p className="text-[12px] text-ink-2">
             Wallet <span className="num">{p.altana.address.slice(0, 6)}…{p.altana.address.slice(-4)}</span> · Balance: <span className="num">{p.altana.balanceMicro == null ? "couldn’t read" : fmtUsdc(p.altana.balanceMicro)}</span>
           </p>
-          {altanaShort > 0 && <Callout tone="warn">Add at least {fmtUsdc(altanaShort)} of USDC to this wallet, or pay from another wallet below.</Callout>}
-          <Button type="button" variant="secondary" icon={busy ? <Loader2 className="animate-spin" /> : <Fingerprint />} disabled={expired || busy || altanaShort > 0} onClick={payWithPasskey}>
+          {altanaShort > 0 && <Callout tone="warn">Add at least {exact(altanaShort)} to this wallet, or pay from another wallet below.</Callout>}
+          <Button type="button" variant="secondary" icon={busy ? <Loader2 className="animate-spin" /> : <Fingerprint />} disabled={expired || status !== "waiting" || altanaShort > 0} onClick={payWithPasskey}>
             {status === "sending" ? "Approve with your passkey…" : `Pay ${fmtUsdc(p.amountMicro)} with passkey`}
           </Button>
         </div>
       )}
       <Button variant="primary" size="lg" className="w-full" icon={busy ? <Loader2 className="animate-spin" /> : <Wallet />} disabled={expired || status !== "waiting"} onClick={payWithWallet}>
-        {expired ? "Invoice expired" : status === "sending" ? "Confirm in your wallet…" : status === "confirming" ? "Payment sent — checking Celo…" : "Pay from my wallet"}
+        {expired ? "Invoice expired" : status === "sending" ? "Confirm in your wallet…" : status === "confirming" ? "Payment sent — checking Celo…" : status === "unclear" ? "Checking your last payment" : "Pay from my wallet"}
       </Button>
       {sentHash && (
         <p className="text-center text-[12px] text-ink-3">

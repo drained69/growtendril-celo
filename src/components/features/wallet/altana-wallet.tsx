@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/ui/submit";
 import { activateAltanaSessionAction, confirmAltanaRevokeAction, prepareAltanaSessionAction, recordPasskeyWithdrawalAction, saveAltanaWalletAction } from "@/server/actions/celo-rails";
 import { altana, ownerFor } from "@/lib/altana-owner";
+import { passkeySendOutcome, relayFailureIsFinal } from "@/lib/payment-attempt";
 
 export interface AltanaSessionView { id: string; publicKey: string; capUsd: string; period: string; expiresAt: string; grantTxHash: string | null; revokeTxHash: string | null }
 const TOKENS = [["cNGN", "Naira"], ["IDRX", "Rupiah"], ["wBRL", "Real"], ["wARS", "Argentine peso"], ["wMXN", "Mexican peso"], ["wCOP", "Colombian peso"]] as const;
@@ -127,6 +128,18 @@ function TakeOut({ address, canWithdraw, balanceMicro, usdc, attributionCode }: 
   const validTo = isAddress(target) && target.toLowerCase() !== address.toLowerCase();
   const locked = !hydrated || !canWithdraw || busy;
 
+  const notSent = (text: string) => {
+    setError(text);
+    toast.error("Money wasn't taken out", text);
+  };
+  /** It may have gone through. The amount is cleared so it can't be sent again with one click. */
+  const unsure = (why: string) => {
+    const text = `We can't tell whether the transfer went through. Check the wallet's balance and activity before trying again. (${why})`;
+    setAmount("");
+    setError(text);
+    toast.info("Check before trying again", text);
+    router.refresh();
+  };
   const send = () => start(async () => {
     setError(null);
     if (!window.confirm(`Send ${amount.trim()} USDC from this passkey wallet to ${target}?\n\nCheck the address carefully: money sent to the wrong address can't be brought back.`)) return;
@@ -138,24 +151,20 @@ function TakeOut({ address, canWithdraw, balanceMicro, usdc, attributionCode }: 
       submitted = true;
       // The network fee is paid in CELO if the wallet holds some, otherwise in USDC.
       const result = await client.execute({ wallet: { address: address as Address }, signer: owner.signer, calls: [{ to: usdc as Address, data: `${data}${tag}` as Hex }], feeToken: [sdk.NATIVE_TOKEN, usdc as Address] });
-      if (result.status === "FAILED") throw new Error("Altana reported that the transfer failed. No USDC moved.");
-      if (!result.transactionHash) {
-        toast.info("Sent", "Celo hasn't confirmed it yet. Check the balance here in a minute before trying again.");
-        router.refresh();
-        return;
-      }
-      const r = await recordPasskeyWithdrawalAction(result.transactionHash);
-      if (!r.ok) throw new Error(r.error);
-      toast.success(r.message ?? "Sent");
+      if (result.status === "FAILED") return relayFailureIsFinal(result.statusCode) ? notSent("Altana reported that the transfer failed. No USDC moved.") : unsure("Altana reported a failure it couldn't explain.");
+      if (!result.transactionHash) return unsure("Altana took the transfer but hasn't reported a transaction yet.");
+      // The money is out from here on; a problem recording it must not read as "not sent".
       setAmount("");
+      const r = await recordPasskeyWithdrawalAction(result.transactionHash).catch(() => null);
+      if (r?.ok) toast.success(r.message ?? "Sent");
+      else toast.info("Sent", "The transfer went through, but this page couldn't add it to your records yet. If it shows up as something to look at, mark it resolved.");
       router.refresh();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      const cancelled = (e as { name?: string }).name === "NotAllowedError" || /reject|denied|cancel|not allowed/i.test(msg);
-      if (cancelled) return;
-      const text = submitted && !/failed/i.test(msg) ? `We couldn't confirm the transfer: ${msg.slice(0, 160)}. Check the balance before trying again.` : msg.slice(0, 220);
-      setError(text);
-      toast.error("Money wasn't taken out", text);
+      const outcome = passkeySendOutcome(e);
+      if (outcome === "cancelled") return;
+      if (!submitted || outcome === "not_sent") return notSent(msg.slice(0, 220));
+      unsure(msg.slice(0, 160));
     }
   });
 

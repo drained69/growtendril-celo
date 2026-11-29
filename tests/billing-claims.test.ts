@@ -76,7 +76,7 @@ describe("claiming a top-up by transaction hash", () => {
     chain.outcome = "pending";
     await expect(billing.payInvoiceWithTx(db, invoice, HASH_E)).rejects.toMatchObject({ state: "pending" });
     chain.outcome = "reverted";
-    await expect(billing.payInvoiceWithTx(db, invoice, HASH_E)).rejects.toMatchObject({ state: "final", message: expect.stringMatching(/failed on Celo, so no USDC moved/) });
+    await expect(billing.payInvoiceWithTx(db, invoice, HASH_E)).rejects.toMatchObject({ state: "not_paid", message: expect.stringMatching(/failed on Celo, so no USDC moved/) });
     const [open] = (await billing.invoicesFor(db, "bob")).filter((i) => i.id === invoice.id);
     expect(open.status).toBe("pending");
   });
@@ -86,10 +86,24 @@ describe("claiming a top-up by transaction hash", () => {
     const before = await billing.balanceMicro(db, "bob");
     // paymentInTx leaves out self-transfers, so the billing address shows as the sender of nothing.
     chain.payment = { from: PAY_TO, amountMicro: 0, blockNumber: 960n };
-    await expect(billing.payInvoiceWithTx(db, invoice, HASH_F)).rejects.toMatchObject({ state: "final", message: expect.stringMatching(/billing address itself/) });
+    await expect(billing.payInvoiceWithTx(db, invoice, HASH_F)).rejects.toMatchObject({ state: "not_paid", message: expect.stringMatching(/billing address itself/) });
     chain.transfers = [{ txHash: HASH_F, from: PAY_TO, amountMicro: invoice.amountMicro, blockNumber: 960n }];
     await expect(billing.checkInvoice(db, invoice)).resolves.toEqual({ paid: false });
     chain.transfers = [];
     expect(await billing.balanceMicro(db, "bob")).toBe(before);
+  });
+
+  it("separates money that never arrived from money that arrived but can't pay this invoice", async () => {
+    const invoice = await billing.createInvoice(db, "bob", 8_000_000, { block: 900n });
+    const pay = (hash: string, amountMicro: number, blockNumber = 960n) => {
+      chain.payment = { from: "0x9999999999999999999999999999999999999999", amountMicro, blockNumber };
+      return billing.payInvoiceWithTx(db, invoice, hash);
+    };
+    const other = (c: string) => `0x${c.repeat(64)}`;
+    await expect(pay(other("1"), 0)).rejects.toMatchObject({ state: "not_paid" });
+    // Each of these moved real USDC, so the page must not offer to send it again.
+    await expect(pay(other("2"), 500_000)).rejects.toMatchObject({ state: "review" });
+    await expect(pay(other("3"), invoice.amountMicro, 10n)).rejects.toMatchObject({ state: "review" });
+    await expect(pay(HASH_C, invoice.amountMicro)).rejects.toMatchObject({ state: "review", message: expect.stringMatching(/already paid another/) });
   });
 });

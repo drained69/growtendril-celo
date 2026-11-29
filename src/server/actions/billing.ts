@@ -145,10 +145,10 @@ export async function payWithTxAction(invoiceId: string, _: unknown, form: FormD
 }
 
 /**
- * The payment page's check on a transaction it just sent. "pending" keeps watching; "failed" means
- * that transaction will never pay this invoice (it reverted, or paid the wrong amount or address).
+ * The payment page's check on a transaction it just sent. "pending" keeps watching, "not_paid"
+ * means no USDC arrived, and "review" means it did but can't pay this invoice.
  */
-export async function checkSentPaymentAction(invoiceId: string, txHash: string): Promise<ActionResult<{ state: "paid" | "pending" | "failed" }>> {
+export async function checkSentPaymentAction(invoiceId: string, txHash: string): Promise<ActionResult<{ state: "paid" | InvoiceTxError["state"] }>> {
   try {
     // Polled every few seconds while a payment confirms, so it gets the same allowance as invoice checks.
     await limited("invoice-sent", 30, 0.5);
@@ -159,7 +159,7 @@ export async function checkSentPaymentAction(invoiceId: string, txHash: string):
       await payInvoiceWithTx(db, inv, hash, await appOrigin());
     } catch (e) {
       if (!(e instanceof InvoiceTxError)) throw e;
-      return { ok: true, data: { state: e.state === "pending" ? "pending" : "failed" }, message: e.message };
+      return { ok: true, data: { state: e.state }, message: e.message };
     }
     await audit(db, { actorType: "user", actorId: user.id, action: "billing.paid", target: inv.id, data: { txHash: hash } });
     revalidatePath("/", "layout");

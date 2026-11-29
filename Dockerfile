@@ -5,7 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN PGLITE_DIR=memory:// GROWTHOS_WORKER=off npm run build
-# Build tools and the retired Circle SDKs never ship in the running image.
+# Build tools never ship in the running image.
 RUN npm prune --omit=dev
 ENV NODE_ENV=production
 EXPOSE 3000

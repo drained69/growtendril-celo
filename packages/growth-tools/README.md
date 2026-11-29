@@ -2,16 +2,12 @@
 
 Small TypeScript tools for builders connecting onchain commerce to measured growth and controlled spending. The package is independently buildable, has no runtime dependencies and is licensed under [Apache-2.0](LICENSE). Import a focused subpath such as `@growtendril/growth-tools/commerce`. The root entry also exports Node.js receipt signing helpers and is intended for server runtimes. The package has **not** been published to npm; install it from this repository or a reviewed Git commit.
 
-From the toolkit root, build, test, and run the independent example:
+Build and test it from this folder:
 
 ```sh
 npm ci
 npm test
-npm --prefix examples/independent-builder install
-npm --prefix examples/independent-builder run demo
 ```
-
-The [independent example](examples/independent-builder/README.md) imports the package by name without GrowTendril application code. Its default commerce flow uses fixtures and sends no transaction. It also includes a **read-only Celo mainnet ERC-20 USDC transfer verifier** that accepts a real transaction hash and exact expected sender, recipient, and amount; it cannot sign or broadcast. Neither example claims a real merchant sale or real creator payout.
 
 ## Compose a flow
 
@@ -37,4 +33,4 @@ The toolkit holds the **business logic between an observed sale and a controlled
 | `evidence` | Pure transfer comparison and Node.js receipt signing | Supply canonical chain evidence and a trusted issuer key registry obtained outside the receipt. |
 | `escrow` | ABI and bytecode data | Review the contract, verify its deployment configuration, connect a wallet, and obtain independent security review before production funds. |
 
-All monetary calculations use safe integer micro-USDC. The sample verifier reads only ERC-20 `Transfer` logs. A payment authorization, a seller response, and a confirmed onchain transfer are distinct states.
+All monetary calculations use safe integer micro-USDC. A payment authorization, a seller response, and a confirmed onchain transfer are distinct states.

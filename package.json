@@ -49,12 +49,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@circle-fin/adapter-circle-wallets": "^1.8.1",
-    "@circle-fin/app-kit": "^1.16.0",
-    "@circle-fin/developer-controlled-wallets": "^10.8.1",
-    "@circle-fin/modular-wallets-core": "^1.0.16",
-    "@circle-fin/onramp-kit": "^1.0.3",
-    "@circle-fin/x402-batching": "^3.5.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.4",
@@ -74,11 +68,6 @@
   "overrides": {
     "next": {
       "postcss": "^8.5.28"
-    },
-    "toml": "^4.2.0",
-    "uuid": "^11.1.1",
-    "@circle-fin/modular-wallets-core": {
-      "viem": "$viem"
     }
   }
 }

@@ -1,5 +1,5 @@
 /** SPDX-License-Identifier: Apache-2.0
- * Event ABI from circlefin/arc-ecommerce-payments contracts/artifacts/AuthCaptureEscrow.json.
+ * Event ABI selected from Circle Internet Group's AuthCaptureEscrow reference contract.
  * Copyright 2026 Circle Internet Group, Inc. See THIRD_PARTY_NOTICES.md.
  */
 export const COMMERCE_ABI = [

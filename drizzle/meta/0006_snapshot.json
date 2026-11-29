@@ -5052,7 +5052,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'arc'"
+          "default": "'celo'"
         },
         "plan": {
           "name": "plan",

@@ -696,7 +696,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'Arc'"
+          "default": "'Celo'"
         },
         "from_block": {
           "name": "from_block",
@@ -5217,7 +5217,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'arc'"
+          "default": "'celo'"
         },
         "plan": {
           "name": "plan",

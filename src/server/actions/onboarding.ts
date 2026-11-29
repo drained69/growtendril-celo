@@ -11,13 +11,14 @@ import { sessionCookieOptions, PROJECT_COOKIE } from "@/server/auth/session";
 import { currentUser } from "@/server/auth/current";
 import { analyzeProduct, proposeIcp, ProductProfileSchema } from "@/server/domain/intel/product-analyst";
 import { AUDIENCES } from "@/server/domain/intel/market-taxonomy";
-import { crawlSite, normalizeUrl, siteFacts } from "@/server/domain/intel/site";
+import { crawlSite, normalizeUrl, pastedPage, siteFacts } from "@/server/domain/intel/site";
 import { activateWorkspace, createWorkspace, replaceIcps, startMission } from "@/server/domain/workspace/setup";
 import { budgetChoice, rulesForBudget, setGrowthBudget } from "@/server/domain/growth/monthly-budget";
 import { activeMission } from "@/server/queries/missions";
 import { BUDGET_PERIOD_DAYS, DEFAULT_MONTHLY_BUDGET_USDC } from "@/lib/budget";
 import { toMicro } from "@/lib/money";
 import { MISSION_KEYS, templatesFor } from "@/lib/missions";
+import { MAX_PASTED_CHARS, MIN_PASTED_CHARS } from "@/lib/onboarding";
 import { kickWorker } from "@/server/jobs/worker";
 import { fail, guard, limited, type ActionResult } from "@/server/actions/_common";
 
@@ -37,6 +38,7 @@ async function signedInFounder(limitKey: string) {
 const QuickStart = z.object({
   url: z.string().trim().min(3, "Enter your website").max(300),
   audience: z.enum(AUDIENCES).optional(),
+  pasted: z.string().min(MIN_PASTED_CHARS, `Paste a little more: at least ${MIN_PASTED_CHARS} characters about what you sell.`).optional(),
 });
 
 export interface QuickStartSummary {
@@ -56,22 +58,26 @@ export async function quickStartAction(_: unknown, form: FormData): Promise<Acti
   try {
     const user = await signedInFounder("quickstart");
     const raw = String(form.get("audience") ?? "");
-    const f = QuickStart.parse({ url: form.get("url"), audience: raw && raw !== "auto" ? raw : undefined });
+    const pastedText = String(form.get("pasted") ?? "").slice(0, MAX_PASTED_CHARS).trim();
+    const f = QuickStart.parse({ url: form.get("url"), audience: raw && raw !== "auto" ? raw : undefined, pasted: pastedText || undefined });
     const url = normalizeUrl(f.url);
-    const site = await crawlSite(url);
+    // A site that turned us away isn't asked again: the owner's pasted text is the source.
+    const pasted = f.pasted ? pastedPage(url, f.pasted) : null;
+    const site = pasted ? { home: pasted, pages: [pasted] } : await crawlSite(url);
     if (!site.home.ok) {
       const host = new URL(url).hostname;
       const blocked = /HTTP (401|403|429)|robots/.test(site.home.note ?? "");
       return {
         ok: false,
+        code: "SITE_UNREADABLE",
         error: blocked
-          ? `${host} doesn't allow automated readers (${site.home.note}). Set up step by step instead: paste a sentence about what you sell and GrowTendril does the rest.`
-          : `Couldn't open ${host}${site.home.note ? ` (${site.home.note})` : ""}. Check the address, or set up step by step instead.`,
+          ? `${host} turns away automated readers (${site.home.note}), so GrowTendril can't open it. Your address is fine.`
+          : `GrowTendril couldn't open ${host}${site.home.note ? ` (${site.home.note})` : ""}. Check the address first.`,
       };
     }
     const facts = siteFacts(site.home, site.pages);
     if (facts.readableChars < 120 && facts.description.length < 20) {
-      return { ok: false, error: `${facts.host} has almost no readable text (it may only render in a browser). Set up step by step and describe your product in a sentence.` };
+      return { ok: false, code: "SITE_UNREADABLE", error: `${facts.host} shows its text only in a browser, so GrowTendril couldn't read it.` };
     }
     const description = facts.description.length >= 10 ? facts.description : `${facts.name} — ${site.home.headings.slice(0, 3).join(". ")}`;
     const analysis = await analyzeProduct(
@@ -96,7 +102,7 @@ export async function quickStartAction(_: unknown, form: FormData): Promise<Acti
     // One monthly budget; the largest single payment and daily limit follow from it. Shown for confirmation on the overview.
     await startMission(tx as unknown as typeof db, { projectId, templateKey: template.key, goal: template.goal, days: BUDGET_PERIOD_DAYS, budget: String(DEFAULT_MONTHLY_BUDGET_USDC) });
     await activateWorkspace(tx as unknown as typeof db, { projectId, rules: rulesForBudget({ monthlyMicro: DEFAULT_MONTHLY_BUDGET_USDC * 1_000_000 }), autopilot: "off" });
-    await audit(tx as unknown as typeof db, { projectId, actorType: "user", actorId: user.id, action: "workspace.quickstart", data: { url: facts.url, pages: facts.readablePages, generatedBy: analysis.generatedBy } });
+    await audit(tx as unknown as typeof db, { projectId, actorType: "user", actorId: user.id, action: "workspace.quickstart", data: { url: facts.url, pages: facts.readablePages, generatedBy: analysis.generatedBy, ...(pasted ? { pasted: true } : {}) } });
     return projectId;
     });
     (await cookies()).set(PROJECT_COOKIE, projectId, sessionCookieOptions);
@@ -126,7 +132,9 @@ export async function onboardProductAction(_: unknown, form: FormData): Promise<
   try {
     const user = await signedInFounder("onboard");
     const opt = (k: string) => String(form.get(k) ?? "").trim() || undefined;
-    const f = ProductForm.parse({ name: form.get("name"), website: opt("website"), docsUrl: opt("docsUrl"), xHandle: opt("xHandle")?.replace(/^@/, ""), githubUrl: opt("githubUrl"), description: form.get("description"), audience: opt("audience") === "auto" ? undefined : opt("audience") });
+    // "yourbusiness.com" is how people write it; the https:// is ours to add.
+    const link = (k: string) => { const v = opt(k); return v ? normalizeUrl(v) : undefined; };
+    const f = ProductForm.parse({ name: form.get("name"), website: link("website"), docsUrl: link("docsUrl"), xHandle: opt("xHandle")?.replace(/^@/, ""), githubUrl: link("githubUrl"), description: form.get("description"), audience: opt("audience") === "auto" ? undefined : opt("audience") });
     const db = await getDb();
     const analysis = await analyzeProduct(f);
     const projectId = await createWorkspace(db, { userId: user.id, ...f, onboardingStep: 2, analysis });

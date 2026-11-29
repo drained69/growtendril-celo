@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { AgentLog } from "@/components/features/agent/agent-log";
 
-type Result = { ok: boolean; error?: string; code?: "INSUFFICIENT_CREDIT"; nextHref?: "/billing" | "/app/team"; message?: string; data?: unknown; log?: { agent: string; message: string }[] };
+type Result = { ok: boolean; error?: string; code?: "INSUFFICIENT_CREDIT" | "SITE_UNREADABLE"; nextHref?: "/billing" | "/app/team"; message?: string; data?: unknown; log?: { agent: string; message: string }[] };
 
 /**
  * Runs a server action, reports the outcome as a toast, refreshes server data, and (optionally)

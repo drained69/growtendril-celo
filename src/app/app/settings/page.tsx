@@ -129,7 +129,7 @@ export default async function Settings() {
                       <span key={c.url} className="mr-3 inline-flex items-center gap-1">
                         <span className={c.ok ? "text-good" : "text-critical"}>{c.ok ? "✓" : "✕"}</span>
                         <span className="num text-ink-2">{c.url}</span>
-                        {!c.ok && c.note && <span className="text-ink-4">({c.note})</span>}
+                        {c.note && <span className="text-ink-4">({c.note})</span>}
                       </span>
                     ))
                   ) : (

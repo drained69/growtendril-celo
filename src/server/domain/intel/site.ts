@@ -83,6 +83,27 @@ export function socialProfiles(links: string[]): SocialProfiles {
   return out;
 }
 
+/** The note kept with text the owner pasted, so it is never shown as something we read ourselves. */
+export const PASTED_NOTE = "text you pasted";
+const PASTED_CHARS = 15_000;
+
+/**
+ * The owner's own copy of their page, for a site that doesn't let GrowTendril read it. Some sites
+ * turn away every automated reader, and we don't work around that: the owner brings the text.
+ */
+export function pastedPage(url: string, raw: string): PageText {
+  const lines = [...new Set(raw
+    // Control characters can't be stored and never carry meaning here.
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .split(/\r\n?|\n/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean))];
+  // Menus and buttons copy over as short lines; sentences say what the business does.
+  const prose = lines.filter((l) => l.length >= 40 && l.split(" ").length >= 7);
+  const description = (prose.length ? prose.slice(0, 2).join(" ") : lines.join(". ")).slice(0, 500);
+  return { url, ok: true, description, headings: [], text: lines.join("\n").slice(0, PASTED_CHARS), links: [], note: PASTED_NOTE };
+}
+
 type Ld = Record<string, unknown>;
 const ldTypes = (b: Ld) => [b["@type"]].flat().map(String);
 const isOrg = (b: Ld) => ldTypes(b).some((t) => /Organization|LocalBusiness|Store|Restaurant|Bakery|Product|SoftwareApplication|WebSite|Brand|Service/.test(t));

@@ -8,7 +8,7 @@ import { safeErrorMessage } from "@/server/security/safe-error";
 import { ZodError } from "zod";
 
 /** Uniform result for server actions consumed by client components. */
-export type ActionResult<T = unknown> = { ok: true; data?: T; log?: { agent: string; message: string }[]; message?: string } | { ok: false; error: string; code?: "INSUFFICIENT_CREDIT"; nextHref?: "/billing" | "/app/team" };
+export type ActionResult<T = unknown> = { ok: true; data?: T; log?: { agent: string; message: string }[]; message?: string } | { ok: false; error: string; code?: "INSUFFICIENT_CREDIT" | "SITE_UNREADABLE"; nextHref?: "/billing" | "/app/team" };
 
 export class ActionError extends Error {}
 

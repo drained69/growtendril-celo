@@ -11,6 +11,7 @@ import { autopilotCostLabel, SERVICES } from "@/lib/services";
 import { DEFAULT_MONTHLY_BUDGET_USDC, deriveLimits } from "@/lib/budget";
 import { UsdcHelp } from "@/components/features/billing/usdc-help";
 import { fmtUsdc, toMicro } from "@/lib/money";
+import { MAX_PASTED_CHARS, MIN_PASTED_CHARS } from "@/lib/onboarding";
 
 function StepFooter({ children, error, note }: { children: ReactNode; error?: string | null; note?: ReactNode }) {
   return (
@@ -49,7 +50,7 @@ export function ProductStep() {
             <Input id="ob-name" name="name" required maxLength={80} placeholder="Crumb & Co." autoFocus />
           </Field>
           <Field label="Website" htmlFor="ob-web">
-            <Input id="ob-web" name="website" type="url" placeholder="https://…" />
+            <Input id="ob-web" name="website" inputMode="url" autoComplete="url" placeholder="yourbusiness.com" />
           </Field>
         </div>
         <Field label="Short description" htmlFor="ob-desc" required hint="What it does, who it's for, and where, if it's local. At least 10 characters.">
@@ -66,13 +67,13 @@ export function ProductStep() {
           <summary className="cursor-pointer select-none px-3 py-2 text-[12.5px] font-medium text-ink-2 hover:text-ink">More public pages to read (optional)</summary>
           <div className="grid gap-4 border-t border-line p-3 sm:grid-cols-2">
             <Field label="Help center or docs" htmlFor="ob-docs">
-              <Input id="ob-docs" name="docsUrl" type="url" placeholder="https://help…" />
+              <Input id="ob-docs" name="docsUrl" inputMode="url" placeholder="help.yourbusiness.com" />
             </Field>
             <Field label="X account" htmlFor="ob-x">
               <Input id="ob-x" name="xHandle" placeholder="@handle" />
             </Field>
             <Field label="GitHub repository" htmlFor="ob-gh" className="sm:col-span-2" hint="For software products only">
-              <Input id="ob-gh" name="githubUrl" type="url" placeholder="https://github.com/org/repo" />
+              <Input id="ob-gh" name="githubUrl" inputMode="url" placeholder="github.com/org/repo" />
             </Field>
           </div>
         </details>
@@ -112,7 +113,12 @@ function AudiencePicker({ value, onChange }: { value: string; onChange: (v: stri
 export function QuickStartStep({ website = "" }: { website?: string }) {
   const [state, action, pending] = useActionState(quickStartAction, null);
   const [audience, setAudience] = useState("auto");
+  // Once a site can't be read, the paste box stays: later errors (too short, say) are about the text in it.
+  const [pasting, setPasting] = useState(false);
   const router = useRouter();
+  useEffect(() => {
+    if (state && !state.ok && state.code === "SITE_UNREADABLE") setPasting(true);
+  }, [state]);
   useEffect(() => {
     if (state?.ok && state.data) {
       toast.success(`${state.data.name} is set up`, `Read ${state.data.pagesRead} page${state.data.pagesRead === 1 ? "" : "s"} · ${state.data.category}`);
@@ -137,14 +143,24 @@ export function QuickStartStep({ website = "" }: { website?: string }) {
         {pending && (
           <div role="status" className="flex items-start gap-2 rounded-[8px] border border-line bg-surface-2/50 p-3 text-[12.5px] text-ink-2">
             <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-accent" />
-            <p>Reading your public pages and preparing your product, your ideal customer, a first goal and a starting budget of {DEFAULT_MONTHLY_BUDGET_USDC} USDC a month. You&apos;ll check all of it next.</p>
+            <p>{pasting ? "Reading your text" : "Reading your public pages"} and preparing your product, your ideal customer, a first goal and a starting budget of {DEFAULT_MONTHLY_BUDGET_USDC} USDC a month. You&apos;ll check all of it next.</p>
           </div>
         )}
-        {!pending && state && !state.ok && <Callout tone="danger">{state.error}</Callout>}
+        {!pending && state && !state.ok && <Callout tone={state.code === "SITE_UNREADABLE" ? "warn" : "danger"}>{state.error}</Callout>}
+        {pasting && (
+          <div className="space-y-2">
+            <Field label="Paste the text from your website" htmlFor="qs-pasted" hint="Open your site, signed out, select everything (Ctrl+A, or ⌘A on a Mac), copy it and paste it here. A sentence or two about what you sell works too.">
+              <Textarea id="qs-pasted" name="pasted" required minLength={MIN_PASTED_CHARS} maxLength={MAX_PASTED_CHARS} rows={6} placeholder="What you sell, who it's for, and where, if it's local…" disabled={pending} autoFocus />
+            </Field>
+            <button type="button" onClick={() => setPasting(false)} disabled={pending} className="text-[12px] text-ink-3 underline underline-offset-4 hover:text-ink">
+              Try reading the website instead
+            </button>
+          </div>
+        )}
       </div>
       <StepFooter note={`Setup is free. Scans are paid from credit (the GrowTendril fee). We always ask before paying a person. Starting budget: ${DEFAULT_MONTHLY_BUDGET_USDC} USDC a month — you can change it any time.`}>
         <Button type="submit" variant="primary" size="md" loading={pending} icon={<Sparkles />}>
-          {pending ? "Preparing your workspace…" : "Build my workspace"}
+          {pending ? "Preparing your workspace…" : pasting ? "Build from this text" : "Build my workspace"}
         </Button>
       </StepFooter>
     </form>

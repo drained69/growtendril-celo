@@ -7,7 +7,8 @@ import { keepValues } from "@/components/ui/submit";
 import type { ActionResult } from "@/server/actions/_common";
 import { createOpenCampaignAction, joinOpenCampaignAction, openAgreementAction, rejectOpenClaimAction, submitOpenClaimAction } from "@/server/actions/open-campaigns";
 import { OPEN_LIMITS, PROOF_KINDS, PROOF_LABEL } from "@/lib/open-campaigns";
-import { connectCelo, walletError } from "@/lib/celo-browser";
+import { walletError } from "@/lib/celo-browser";
+import { discoverWallets, signWithWallet, WalletSignError, type BrowserWallet } from "@/lib/wallet-sign";
 
 type FormAction = (previous: unknown, form: FormData) => Promise<ActionResult>;
 function ActionForm({ action: server, children, label, variant = "primary", size }: { action: FormAction; children: ReactNode; label: string; variant?: "primary" | "secondary" | "danger"; size?: "xs" | "sm" | "md" }) {
@@ -66,27 +67,38 @@ export function RejectClaimForm({ programId, claimId, label }: { programId: stri
 /** Participant: connect the payout wallet, sign the plain agreement (free), and join. */
 export function JoinOpenCampaign({ slug }: { slug: string }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false), [step, setStep] = useState(""), [error, setError] = useState(""), [preview, setPreview] = useState("");
-  async function run() {
-    setBusy(true); setError("");
+  // null until the installed wallets have had a moment to introduce themselves.
+  const [wallets, setWallets] = useState<BrowserWallet[] | null>(null);
+  const [busy, setBusy] = useState(""), [step, setStep] = useState(""), [error, setError] = useState(""), [preview, setPreview] = useState("");
+  useEffect(() => { let on = true; void discoverWallets().then(found => { if (on) setWallets(found); }); return () => { on = false; }; }, []);
+  async function run(wallet: BrowserWallet) {
+    setBusy(wallet.id); setError(""); setPreview("");
     try {
-      setStep("Connecting your wallet…");
-      const { wallet, account } = await connectCelo();
-      const agreement = await openAgreementAction(slug, account);
-      if (!agreement.ok) throw new Error(agreement.error);
-      setPreview(agreement.data!.message);
-      setStep("Sign the agreement in your wallet. It's free and moves no money.");
-      const signature = await wallet.signMessage({ account, message: agreement.data!.message });
+      const { account, signature, prepared } = await signWithWallet(wallet, async account => {
+        const agreement = await openAgreementAction(slug, account);
+        if (!agreement.ok) throw new WalletSignError(agreement.error);
+        return agreement.data!;
+      }, {
+        connecting: () => setStep("Connecting your wallet…"),
+        permission: () => setStep("Your wallet needs your OK to use this account here. Choose the account in your wallet."),
+        signing: prepared => { setPreview(prepared.message); setStep("Sign the agreement in your wallet. It's free and moves no money."); },
+      });
       setStep("Saving…");
-      const joined = await joinOpenCampaignAction(slug, account, agreement.data!.issuedAt, signature);
+      const joined = await joinOpenCampaignAction(slug, account, prepared.issuedAt, signature);
       if (!joined.ok) throw new Error(joined.error);
       toast.success(joined.message ?? "You've joined");
       router.refresh();
-    } catch (e) { setError(walletError(e)); }
-    finally { setBusy(false); setStep(""); }
+    } catch (e) { setError(e instanceof WalletSignError ? e.message : walletError(e)); }
+    finally { setBusy(""); setStep(""); }
   }
+  const several = (wallets?.length ?? 0) > 1;
   return <div className="space-y-3">
-    <Button variant="primary" loading={busy} onClick={run}>Connect wallet and agree</Button>
+    {several && <p className="text-sm text-ink-2">Choose the wallet you want to be paid in:</p>}
+    <div className="flex flex-wrap gap-2">
+      {wallets?.map(w => <Button key={w.id} variant={several ? "secondary" : "primary"} loading={busy === w.id} disabled={!!busy} onClick={() => run(w)}>{several ? `Use ${w.name} and agree` : "Connect wallet and agree"}</Button>)}
+      {wallets === null && <Button variant="primary" disabled>Connect wallet and agree</Button>}
+    </div>
+    {wallets?.length === 0 && <p role="alert" className="text-sm text-ink-2">No wallet found in this browser. Open this page inside a wallet app, or in a browser with a wallet such as MetaMask.</p>}
     {step && <p role="status" className="text-sm text-ink-2">{step}</p>}
     {preview && <pre className="whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-xs text-ink-2">{preview}</pre>}
     {error && <p role="alert" className="text-sm text-critical">{error}</p>}

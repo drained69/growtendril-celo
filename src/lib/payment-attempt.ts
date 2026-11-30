@@ -23,7 +23,8 @@ export function walletSendOutcome(e: unknown): SendOutcome {
   const errors = chain(e);
   // EIP-1193 user rejection, ethers' name for it, and wallets that only put it in the message.
   if (errors.some((x) => x.code === 4001 || x.code === "ACTION_REJECTED" || /\buser (rejected|denied|declined|cancell?ed)\b/i.test(String(x.message ?? "")))) return "cancelled";
-  if (errors.some((x) => /\binsufficient funds\b/i.test(String(x.message ?? "")))) return "not_sent";
+  // 4100 (not authorized) and 4200 (unsupported) are answers the wallet gives instead of sending.
+  if (errors.some((x) => x.code === 4100 || x.code === 4200 || /\binsufficient funds\b/i.test(String(x.message ?? "")))) return "not_sent";
   return "unknown";
 }
 

@@ -55,6 +55,8 @@ describe("what an error proves about a browser wallet payment", () => {
     ["wrapped user rejection", new Error("failed", { cause: { code: 4001 } }), "cancelled"],
     ["rejection in words only", new Error("MetaMask Tx Signature: User denied transaction signature."), "cancelled"],
     ["not enough for the fee", new Error("insufficient funds for gas * price + value"), "not_sent"],
+    ["account not authorized for this site", { code: 4100, message: "Unauthorized" }, "not_sent"],
+    ["method the wallet doesn't have", new Error("x", { cause: { code: 4200 } }), "not_sent"],
     ["a node that rejected something", new Error("transaction rejected"), "unknown"],
     ["connection lost", new TypeError("Failed to fetch"), "unknown"],
     ["internal error", { code: -32603, message: "Internal JSON-RPC error." }, "unknown"],

@@ -13,6 +13,7 @@ vi.mock("@/server/integrations/celo/appkit", () => ({ appKitSend: async () => {
 vi.mock("@/server/domain/billing/celo", async (original) => ({
   ...await original<typeof import("@/server/domain/billing/celo")>(),
   currentBlock: async () => 1000n,
+  txOutcome: async () => "pending" as const,
   transfersTo: async () => external.incoming,
   payoutInTx: async () => { if (external.rpcFails) throw new Error("Celo temporarily unavailable"); return { status: "pending", toRecipientMicro: 0, elsewhere: [] }; },
 }));

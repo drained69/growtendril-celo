@@ -274,7 +274,8 @@ export async function payInvoiceWithTx(db: DB, inv: Invoice, txHash: string, app
   if (inv.status === "paid") return { paid: true };
   const p = await paymentInTx(txHash, inv.payTo);
   if (!p) {
-    if ((await txOutcome(txHash)) === "reverted") throw new InvoiceTxError("not_paid", "That payment failed on Celo, so no USDC moved. Only the network fee was spent. The usual cause is not enough USDC in the sending wallet. Add USDC and pay again.");
+    // Not being able to ask Celo proves nothing about the payment, so it stays pending.
+    if ((await txOutcome(txHash).catch(() => "pending" as const)) === "reverted") throw new InvoiceTxError("not_paid", "That payment failed on Celo, so no USDC moved. Only the network fee was spent. The usual cause is not enough USDC in the sending wallet. Add USDC and pay again.");
     throw new InvoiceTxError("pending", "We can't find a successful transaction with that hash on Celo yet. If you just sent it, wait a few seconds and try again.");
   }
   if (expectedFrom && p.from.toLowerCase() !== expectedFrom.toLowerCase()) throw new InvoiceTxError("review", "The Celo payment did not come from this workspace wallet.");

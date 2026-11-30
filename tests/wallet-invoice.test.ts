@@ -19,6 +19,7 @@ vi.mock("@/server/integrations/celo/appkit", () => ({
 vi.mock("@/server/domain/billing/celo", async (original) => ({
   ...(await original<typeof import("@/server/domain/billing/celo")>()),
   currentBlock: async () => 1_000n,
+  txOutcome: async () => "pending" as const,
   transfersTo: async () => [],
   payoutInTx: async () => ({ status: "success", toRecipientMicro: onchain.amountMicro, elsewhere: [], blockNumber: 1_001n }),
   paymentInTx: async () => onchain.paid ? { from: WALLET, amountMicro: onchain.amountMicro, blockNumber: 1_001n } : null,

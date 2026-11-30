@@ -11,6 +11,7 @@ vi.mock("@/server/domain/billing/celo", async (orig) => {
   return {
     ...real,
     currentBlock: async () => chain.block,
+    txOutcome: async () => "pending" as const,
     transfersTo: async (_to: string, fromBlock: bigint) => chain.transfers.filter((t) => t.blockNumber >= fromBlock),
     paymentInTx: async (hash: string) => chain.txs.get(hash) ?? null,
   };

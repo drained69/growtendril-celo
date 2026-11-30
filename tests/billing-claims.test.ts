@@ -6,7 +6,7 @@ const PAY_TO = "0x1111111111111111111111111111111111111111";
 process.env.BILLING_CELO_ADDRESS = PAY_TO;
 const chain = vi.hoisted(() => ({
   payment: null as null | { from: string; amountMicro: number; blockNumber: bigint },
-  outcome: "pending" as "pending" | "reverted" | "success",
+  outcome: "pending" as "pending" | "reverted" | "success" | "unreachable",
   transfers: [] as { txHash: string; from: string; amountMicro: number; blockNumber: bigint }[],
 }));
 vi.mock("@/server/integrations/email", () => ({ sendEmail: vi.fn(async () => undefined) }));
@@ -15,7 +15,7 @@ vi.mock("@/server/domain/billing/celo", async (original) => ({
   currentBlock: async () => 1000n,
   transfersTo: async () => chain.transfers,
   paymentInTx: async () => chain.payment,
-  txOutcome: async () => chain.outcome,
+  txOutcome: async () => { if (chain.outcome === "unreachable") throw new Error("HTTP request failed."); return chain.outcome; },
 }));
 
 let db: DB;
@@ -74,6 +74,8 @@ describe("claiming a top-up by transaction hash", () => {
     const invoice = await billing.createInvoice(db, "bob", 1_000_000, { block: 900n });
     chain.payment = null;
     chain.outcome = "pending";
+    await expect(billing.payInvoiceWithTx(db, invoice, HASH_E)).rejects.toMatchObject({ state: "pending" });
+    chain.outcome = "unreachable";
     await expect(billing.payInvoiceWithTx(db, invoice, HASH_E)).rejects.toMatchObject({ state: "pending" });
     chain.outcome = "reverted";
     await expect(billing.payInvoiceWithTx(db, invoice, HASH_E)).rejects.toMatchObject({ state: "not_paid", message: expect.stringMatching(/failed on Celo, so no USDC moved/) });

@@ -637,7 +637,7 @@ None of these send a real transaction. `celo:e2e` and `--rehearse` need `anvil` 
 
 | Suite | Coverage |
 |---|---|
-| Application tests | 504 tests in 50 files: payments, policy, receipts, monthly budgets, open campaigns, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
+| Application tests | 514 tests in 51 files: payments, policy, receipts, monthly budgets, open campaigns, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
 | Contract tests | 72 Foundry tests, including 16 invariant tests |
 | Invariant fuzzing | 16 safety rules with the agent's key treated as stolen: 11 for the workspace, ledger and creator escrow, each also checked across 512,000 random actions, and 5 for CampaignEscrow |
 | Forked-USDC tests | Both escrows against the real Celo USDC contract |
@@ -684,12 +684,14 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 | **Contracts** | Five contracts live on Celo mainnet and source-verified |
 | **Web app** | Live at [celo.growtendril.xyz](https://celo.growtendril.xyz). Open reward campaigns went live on November 28, 2026 |
 | **Agent identity** | Registered as ERC-8004 agent #10149 on November 26, 2026 ([transaction](https://celoscan.io/tx/0x98733983a1c68fdeecb50b5e141bbfcee1b9c3d55abb9adca94df33f0b2c9449)) |
-| **Workspace contracts** | The first one was created on November 25, 2026 ([`0x5f90…ec0c`](https://celoscan.io/address/0x5f904e5647211c854dc48fd4fa5716faa048ec0c)) |
-| **Altana wallet** | A passkey wallet [gave the agent a limited key](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) and [sent 2 USDC](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d) on November 26, 2026 |
-| **Not yet on mainnet** | A Textile FX conversion, Self verification, an x402 payment, a funded open campaign, and a payment to someone outside the team |
+| **Workspace contracts** | The first one was created on November 25, 2026 ([`0x5f90…ec0c`](https://celoscan.io/address/0x5f904e5647211c854dc48fd4fa5716faa048ec0c)), and a second on November 29 ([transaction](https://celoscan.io/tx/0xcdaa8c36bbca9281fa639e857521d602c7b9661aab46c954945942afbb80b392)) |
+| **Ledger** | The agent saved its first record of a scan, 58 items, on November 30, 2026 ([transaction](https://celoscan.io/tx/0x306fa63a91cd29bf42d2fbab14732eb95c0018fe3e2b5109d84fed79729092cb)), and what it learned from it ([transaction](https://celoscan.io/tx/0xe42a653e4de1c4e86af6aed33282a17aa70e5fed0228c298e277354a5ff0657b)) |
+| **Open reward campaign** | The first one was funded with 1 USDC on November 30, 2026 ([transaction](https://celoscan.io/tx/0x49d190acd83e90103558de75b90d565da480ef8c31e1c0dfcaf76f87ce661095)). Nobody has been paid from it yet |
+| **Altana wallet** | A passkey wallet [gave the agent a limited key](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) and [sent 2 USDC](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d) on November 26, 2026. The limited key signed that payment |
+| **Not yet on mainnet** | A Textile FX conversion, Self verification, an x402 payment, a campaign reward paid out, and a payment to someone outside the team. The activity above comes from the team's own wallets |
 | **Agent Vault** | Not implemented |
 
-The contracts and transactions above were read back from Celo on November 29, 2026. [Validation](docs/celo/VALIDATION.md) lists every check that passed and what isn't verified yet.
+The contracts and transactions above were read back from Celo on November 30, 2026. [Validation](docs/celo/VALIDATION.md) lists every check that passed and what isn't verified yet.
 
 ## Built for Celo
 

@@ -7,6 +7,7 @@ import { resolveApprovalAction } from "@/server/actions/approvals";
 import { openVaultIntentsAction, prepareVaultApprovalAction } from "@/server/actions/protocol";
 import { GROWTH_WORKSPACE_ABI } from "@/lib/celo-protocol-abi";
 import { celoReader, sendCelo, walletError } from "@/lib/celo-browser";
+import { readSettled } from "@/lib/celo-settled";
 import { formatPayout, PAYOUT_TOKEN_KEYS, PAYOUT_TOKENS } from "@/server/integrations/celo/corridors";
 
 function describeIntent(intent: { recipient: string; amount: bigint; payoutToken: string; minPayout: bigint }) {
@@ -49,7 +50,9 @@ export function ApprovalControls({ id, requested, payee = null, onchain = false,
             const prepared = await prepareVaultApprovalAction(id, reduced ? amount.trim() : undefined);
             if (!prepared.ok || !prepared.data) throw new Error(prepared.ok ? "We couldn't get this payment ready. Refresh the page and try again." : prepared.error);
             // Read the terms from Celo, not the app, so the approver sees exactly what the contract will pay.
-            const intent = await celoReader.readContract({ address: prepared.data.workspace as Address, abi: GROWTH_WORKSPACE_ABI, functionName: "intentOf", args: [prepared.data.intentId] });
+            const { workspace, intentId } = prepared.data;
+            const intent = await readSettled(() => celoReader.readContract({ address: workspace as Address, abi: GROWTH_WORKSPACE_ABI, functionName: "intentOf", args: [intentId] }), (i) => i.state !== 0);
+            if (intent.state === 0) throw new Error("Celo hasn't shown this payment yet. Nothing was sent. Try again in a few seconds.");
             if (!window.confirm(describeIntent(intent))) { setWhich(null); return; }
             if (prepared.data.needsSignature) await sendCelo({ address: prepared.data.workspace as Address, abi: GROWTH_WORKSPACE_ABI as Abi, functionName: "approve", args: [prepared.data.intentId], attribution });
           } else {

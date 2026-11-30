@@ -8,6 +8,7 @@ import { audit } from "@/server/db/helpers";
 import { newId } from "@/server/lib/ids";
 import { GROWTH_FACTORY_ABI, GROWTH_LEDGER_ABI, GROWTH_WORKSPACE_ABI } from "@/lib/celo-protocol-abi";
 import { merkleRoot } from "@/lib/merkle";
+import { readSettled, simulateSettled } from "@/lib/celo-settled";
 import { ChainOutcomeUnknownError } from "./altana";
 import type { ChainTxResult } from "./appkit";
 import { operatorAccount, operatorProblem, operatorWalletClient, publicClient } from "./client";
@@ -29,7 +30,7 @@ const workspaceAbi = GROWTH_WORKSPACE_ABI as Abi;
 const ledgerAbi = GROWTH_LEDGER_ABI as Abi;
 type Tx = typeof s.transactions.$inferSelect;
 type Log = (agent: string, message: string) => void;
-type OnchainIntent = {state: number; approver: Address; amount: bigint; recipient: Address};
+type OnchainIntent = VaultIntentTerms & {state: number; approver: Address};
 
 export function protocolAddresses(): {factory: Address; ledger: Address} | null {
   const factory = process.env.CELO_GROWTH_FACTORY?.trim(), ledger = process.env.CELO_GROWTH_LEDGER?.trim();
@@ -69,11 +70,17 @@ function refused(error: unknown): Error {
   return new Error("We couldn't reach your Payout account on Celo. Nothing was sent — try again in a minute.");
 }
 
-async function operatorSend(address: Address, abi: Abi, functionName: string, args: unknown[]): Promise<Hash> {
+/** When this process last saw one of its transactions confirm. The next call may reach a server that hasn't seen it. */
+let lastConfirmedAt = 0;
+const LAG_WINDOW_MS = 20_000;
+
+/** `afterOwner`: the owner's wallet has just changed the contract, so a first refusal may be out of date. */
+async function operatorSend(address: Address, abi: Abi, functionName: string, args: unknown[], {afterOwner = false} = {}): Promise<Hash> {
   const client = publicClient();
   let request: unknown;
   try {
-    ({request} = await client.simulateContract({account: operatorAccount(), address, abi, functionName, args}));
+    const tries = afterOwner || Date.now() - lastConfirmedAt < LAG_WINDOW_MS ? 4 : 1;
+    ({request} = await simulateSettled(() => client.simulateContract({account: operatorAccount(), address, abi, functionName, args}), {tries}));
   } catch (error) {
     throw refused(error);
   }
@@ -89,6 +96,7 @@ async function operatorConfirm(address: Address, abi: Abi, functionName: string,
   const hash = await operatorSend(address, abi, functionName, args);
   const receipt = await publicClient().waitForTransactionReceipt({hash, timeout: 60_000, retryCount: 2});
   if (receipt.status !== "success") throw new Error(`The ${functionName} transaction reverted on Celo.`);
+  lastConfirmedAt = Date.now();
   return hash;
 }
 const readWorkspace = <T>(address: Address, functionName: string, args: unknown[] = []) => publicClient().readContract({address, abi: workspaceAbi, functionName, args}) as Promise<T>;
@@ -155,7 +163,8 @@ export async function ensureVaultIntent(db: DB, tx: Tx, amountMicro: number): Pr
     payoutToken: tx.payoutToken && isPayoutToken(tx.payoutToken) ? PAYOUT_TOKENS[tx.payoutToken].address : zeroAddress,
     amount: BigInt(amountMicro), expiresAt: block.timestamp + INTENT_LIFETIME_SECONDS, category, kind: 0, minPayout, evidenceHash,
   }]);
-  return {workspace, intentId, state: (await readIntent(workspace, intentId)).state};
+  const published = await readSettled(() => readIntent(workspace, intentId), (intent) => intent.state !== INTENT_STATE.None);
+  return {workspace, intentId, state: published.state};
 }
 
 /** The founder's approval must exist onchain before the app records it as approved. */
@@ -178,7 +187,9 @@ export function vaultTermsProblem(intent: VaultIntentTerms, expected: {recipient
 
 export async function checkVaultIntentTerms(db: DB, tx: Tx, amountMicro: number): Promise<string | null> {
   const workspace = await walletOf(db, tx);
-  const intent = await readWorkspace<VaultIntentTerms>(workspace, "intentOf", [intentIdFor(tx.id, amountMicro)]);
+  // A server that hasn't seen the payment yet answers with an empty one, which must never read as "the terms don't match".
+  const intent = await readSettled(() => readIntent(workspace, intentIdFor(tx.id, amountMicro)), (i) => i.state !== INTENT_STATE.None);
+  if (intent.state === INTENT_STATE.None) throw new Error("Celo hasn't shown this payment yet. Try again in a few seconds.");
   const payoutToken = tx.payoutToken && isPayoutToken(tx.payoutToken) ? tx.payoutToken : null;
   const fairBuyAmount = payoutToken ? await previewCorridor(payoutToken, BigInt(amountMicro)).then((p) => p.buyAmount ? BigInt(p.buyAmount) : null).catch(() => null) : null;
   return vaultTermsProblem(intent, {recipient: tx.recipient, amountMicro, payoutToken, fairBuyAmount});
@@ -186,7 +197,8 @@ export async function checkVaultIntentTerms(db: DB, tx: Tx, amountMicro: number)
 
 export async function assertVaultApproved(db: DB, tx: Tx, amountMicro: number) {
   const workspace = await walletOf(db, tx);
-  const intent = await readIntent(workspace, intentIdFor(tx.id, amountMicro));
+  // The owner's approval was confirmed moments ago, possibly on a server ahead of the one that answers here.
+  const intent = await readSettled(() => readIntent(workspace, intentIdFor(tx.id, amountMicro)), (i) => i.state === INTENT_STATE.Approved);
   if (intent.state !== INTENT_STATE.Approved) throw new Error("Approve this payment in your wallet first.");
   if (intent.recipient.toLowerCase() !== tx.recipient?.toLowerCase() || intent.amount !== BigInt(amountMicro)) throw new Error("The onchain approval does not match this payment.");
 }
@@ -198,16 +210,20 @@ export async function openVaultIntents(db: DB, tx: Tx, amounts: readonly number[
   return {workspace, intentIds: ids.filter((_, index) => intents[index].state === INTENT_STATE.Pending || intents[index].state === INTENT_STATE.Approved)};
 }
 
-export async function executeVaultPayment(db: DB, tx: Tx): Promise<ChainTxResult> {
+async function approvedIntent(db: DB, tx: Tx) {
   const {workspace, intentId, state} = await ensureVaultIntent(db, tx, tx.amountMicro);
-  if (state !== INTENT_STATE.Approved) throw new Error("This payment still needs your OK, confirmed in your wallet.");
-  const txHash = await operatorSend(workspace, workspaceAbi, "execute", [intentId]);
+  const approved = state === INTENT_STATE.Approved || (await readSettled(() => readIntent(workspace, intentId), (i) => i.state === INTENT_STATE.Approved)).state === INTENT_STATE.Approved;
+  if (!approved) throw new Error("This payment still needs your OK, confirmed in your wallet.");
+  return {workspace, intentId};
+}
+export async function executeVaultPayment(db: DB, tx: Tx): Promise<ChainTxResult> {
+  const {workspace, intentId} = await approvedIntent(db, tx);
+  const txHash = await operatorSend(workspace, workspaceAbi, "execute", [intentId], {afterOwner: true});
   return {state: "pending", txHash, explorerUrl: txExplorerUrl("Celo", txHash), steps: [{name: "Workspace contract payout", state: "pending", txHash}]};
 }
 export async function executeVaultCorridor(db: DB, tx: Tx, swapData: Hex): Promise<Hash> {
-  const {workspace, intentId, state} = await ensureVaultIntent(db, tx, tx.amountMicro);
-  if (state !== INTENT_STATE.Approved) throw new Error("This payment still needs your OK, confirmed in your wallet.");
-  return operatorSend(workspace, workspaceAbi, "executeCorridor", [intentId, swapData]);
+  const {workspace, intentId} = await approvedIntent(db, tx);
+  return operatorSend(workspace, workspaceAbi, "executeCorridor", [intentId, swapData], {afterOwner: true});
 }
 export async function vaultMinPayout(db: DB, tx: Tx): Promise<bigint> {
   const workspace = await walletOf(db, tx);

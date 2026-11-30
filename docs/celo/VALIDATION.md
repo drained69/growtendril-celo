@@ -1,13 +1,13 @@
 # Validation
 
-Last run: **November 29, 2026**. This page lists what has been checked, what is live on Celo mainnet, and what hasn't been verified yet.
+Last run: **November 30, 2026**. This page lists what has been checked, what is live on Celo mainnet, and what hasn't been verified yet.
 
 ## Passed
 
 | Check | How to run it | Result |
 |---|---|---|
 | TypeScript and production build | `npm run typecheck` · `npm run build` | Clean |
-| App tests | `npm test` | 504 passed in 50 files |
+| App tests | `npm test` | 514 passed in 51 files |
 | Contract tests | `cd contracts && forge test --no-match-contract Fork` | 72 passed, including 16 invariant tests |
 | Contract tests against real Celo USDC | `cd contracts && forge test --match-contract Fork --fork-url https://forno.celo.org` | 2 passed, one full cycle for each escrow |
 | App against the real contracts, on a private Celo fork | `npm run celo:e2e` | 22 of 22 checks passed |
@@ -25,17 +25,20 @@ None of these sends a real transaction. The app tests also cover terms hashing, 
 | First workspace contract, November 25 | [`0xb09a…9578`](https://celoscan.io/tx/0xb09a20f8b503681b13369419c517e3cf2c9cbd3aa4eb68bc2464969b71df9578), sent by the owner's wallet, with the attribution tag |
 | ERC-8004 agent #10149, November 26 | [`0x9873…9449`](https://celoscan.io/tx/0x98733983a1c68fdeecb50b5e141bbfcee1b9c3d55abb9adca94df33f0b2c9449), sent by the agent wallet, with the attribution tag |
 | Altana passkey wallet gives the agent a limited key, November 26 | [`0x18ae…886e`](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) |
-| 2 USDC sent from the Altana wallet, November 26 | [`0x6c0d…2e4d`](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d). Not a payment from a customer |
+| 2 USDC sent from the Altana wallet, November 26 | [`0x6c0d…2e4d`](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d). Signed by the agent's limited key. Not a payment from a customer |
 | CampaignEscrow, November 27 | [`0x92e7…c058`](https://celoscan.io/tx/0x92e7407bf25be1b6941185582dfbc4108160701785b855bbfab62e74c1a9c058). The deployed code passes the same check the app runs before a business funds a campaign |
+| Second workspace contract, November 29 | [`0xcdaa…b392`](https://celoscan.io/tx/0xcdaa8c36bbca9281fa639e857521d602c7b9661aab46c954945942afbb80b392), sent by the owner's wallet, with the attribution tag |
+| First ledger records, November 30 | [`0x306f…92cb`](https://celoscan.io/tx/0x306fa63a91cd29bf42d2fbab14732eb95c0018fe3e2b5109d84fed79729092cb), a checkpoint of 58 items, and [`0xe42a…657b`](https://celoscan.io/tx/0xe42a653e4de1c4e86af6aed33282a17aa70e5fed0228c298e277354a5ff0657b), a learning. Both sent by the agent wallet after a scan, with the attribution tag |
+| First open campaign funded, November 30 | [`0x49d1…1095`](https://celoscan.io/tx/0x49d190acd83e90103558de75b90d565da480ef8c31e1c0dfcaf76f87ce661095): 1 USDC for two people, with the attribution tag |
 | The app, at [celo.growtendril.xyz](https://celo.growtendril.xyz) | Open reward campaigns went live on November 28 |
 
 Altana transactions are sent by Altana's relay. The attribution tag is in the inner call, so `verifyTx` doesn't report one for them.
 
 ## Not verified
 
-- **No outside user has been paid on mainnet yet.** No Textile FX conversion, x402 payment or open campaign has happened on mainnet. Those flows are tested on a private fork or against a simulated contract.
+- **No outside user has been paid on mainnet yet.** The activity above comes from the team's own wallets. No Textile FX conversion, x402 payment or campaign payout has happened on mainnet. Those flows are tested on a private fork or against a simulated contract.
 - **Self isn't switched on in production.** The agent's passport proof and the paid research service are still to come.
-- **Phone wallets are untested.** Signing campaign terms and funding a campaign haven't been tried from MiniPay or MetaMask mobile.
+- **Phone wallets are untested.** Joining, signing campaign terms and funding a campaign haven't been tried from MiniPay or MetaMask mobile.
 - **Reading posts from live sites is lightly tested.** X and TikTok embeds and the Bluesky API are public endpoints that can change or limit requests.
 - **No independent human audit** of any contract. The app caps open campaigns at 50 USDC per person and 500 USDC in total for that reason.
 - **Agent Vault** is not implemented.

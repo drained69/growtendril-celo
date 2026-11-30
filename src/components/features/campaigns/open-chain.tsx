@@ -6,6 +6,7 @@ import { Button, Input } from "@/components/ui";
 import { toast } from "@/components/ui/toast";
 import { celoReader, connectCelo, sendCelo, walletError } from "@/lib/celo-browser";
 import { fmtUsdc } from "@/lib/money";
+import { fundingErrorNote, type FundingStage } from "@/lib/open-funding";
 import { CAMPAIGN_ESCROW_ABI, CELO_USDC, isCampaignEscrowCode, OPEN_HOLD_SECONDS, OPEN_REVIEW_WINDOW_SECONDS, ZERO_ADDRESS, openCampaignKey, openReasonHash } from "@/lib/open-campaigns";
 import {
   confirmOpenAgentAction, confirmOpenFundingAction, confirmOpenObjectionAction, confirmOpenRefundAction, prepareOpenFundingAction, syncMyClaimAction, syncOwnerClaimAction,
@@ -38,7 +39,7 @@ export function FundOpenCampaign({ programId, totalMicro }: { programId: string;
   const [busy, setBusy] = useState(false), [step, setStep] = useState(""), [hash, setHash] = useState<string | null>(null), [error, setError] = useState("");
   async function run() {
     setBusy(true); setError(""); setHash(null);
-    let sent: string | null = null;
+    let sent: string | null = null, stage: FundingStage = "start";
     try {
       setStep("Getting the campaign terms ready…");
       const prepared = await prepareOpenFundingAction(programId);
@@ -61,10 +62,12 @@ export function FundOpenCampaign({ programId, totalMicro }: { programId: string;
           sent = await sendCelo({ address: CELO_USDC, abi: ERC20 as unknown as Abi, functionName: "approve", args: [p.contract, budget], attribution: p.attribution });
           setHash(sent);
         }
+        stage = "approved";
         setStep(`Step 2 of 2: set ${fmtUsdc(p.budgetMicro)} aside for this campaign. Confirm in your wallet.`);
-        sent = await sendCelo({ address: p.contract, abi: escrowAbi, functionName: "createCampaign", args: [p.salt, p.agent, BigInt(p.deadline), budget, BigInt(p.baseMicro), 0n, 0n, 0n, BigInt(p.slots), p.termsHash], attribution: p.attribution });
-        setHash(sent);
+        sent = await sendCelo({ address: p.contract, abi: escrowAbi, functionName: "createCampaign", args: [p.salt, p.agent, BigInt(p.deadline), budget, BigInt(p.baseMicro), 0n, 0n, 0n, BigInt(p.slots), p.termsHash], attribution: p.attribution,
+          onAsk: () => { stage = "asked"; }, onSent: (tx) => { stage = "sent"; sent = tx; setHash(tx); } });
       }
+      stage = "sent";
       setStep("Checking Celo…");
       let saved = await confirmOpenFundingAction(programId, account, sent);
       for (let i = 0; !saved.ok && i < 3; i++) { await new Promise(r => setTimeout(r, 4000)); saved = await confirmOpenFundingAction(programId, account, sent); }
@@ -72,7 +75,7 @@ export function FundOpenCampaign({ programId, totalMicro }: { programId: string;
       toast.success(saved.message ?? "Your campaign is open");
       router.push(`/app/campaigns/${programId}`); router.refresh();
     } catch (e) {
-      setError(sent ? `${walletError(e)} The money may already be on Celo; reload this page and press the button again. It won't be charged twice.` : walletError(e));
+      setError(`${walletError(e)}${fundingErrorNote(stage, e)}`);
     } finally { setBusy(false); setStep(""); }
   }
   return <div className="space-y-3">

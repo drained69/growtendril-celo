@@ -46,7 +46,7 @@ export function FundOpenCampaign({ programId, totalMicro }: { programId: string;
       if (!prepared.ok) throw new Error(prepared.error);
       const p = prepared.data!;
       setStep("Connecting your wallet…");
-      const { account } = await connectCelo();
+      const from = await connectCelo(), { account } = from;
       setStep("Checking the campaign contract…");
       await checkCampaignContract(p.contract);
       const key = openCampaignKey(account, p.salt);
@@ -59,12 +59,12 @@ export function FundOpenCampaign({ programId, totalMicro }: { programId: string;
         const allowance = await celoReader.readContract({ address: CELO_USDC, abi: ERC20, functionName: "allowance", args: [account, p.contract] });
         if (allowance < budget) {
           setStep(`Step 1 of 2: allow the contract to take exactly ${fmtUsdc(p.budgetMicro)}. Confirm in your wallet.`);
-          sent = await sendCelo({ address: CELO_USDC, abi: ERC20 as unknown as Abi, functionName: "approve", args: [p.contract, budget], attribution: p.attribution });
+          sent = await sendCelo({ address: CELO_USDC, abi: ERC20 as unknown as Abi, functionName: "approve", args: [p.contract, budget], attribution: p.attribution, from });
           setHash(sent);
         }
         stage = "approved";
         setStep(`Step 2 of 2: set ${fmtUsdc(p.budgetMicro)} aside for this campaign. Confirm in your wallet.`);
-        sent = await sendCelo({ address: p.contract, abi: escrowAbi, functionName: "createCampaign", args: [p.salt, p.agent, BigInt(p.deadline), budget, BigInt(p.baseMicro), 0n, 0n, 0n, BigInt(p.slots), p.termsHash], attribution: p.attribution,
+        sent = await sendCelo({ address: p.contract, abi: escrowAbi, functionName: "createCampaign", args: [p.salt, p.agent, BigInt(p.deadline), budget, BigInt(p.baseMicro), 0n, 0n, 0n, BigInt(p.slots), p.termsHash], attribution: p.attribution, from,
           onAsk: () => { stage = "asked"; }, onSent: (tx) => { stage = "sent"; sent = tx; setHash(tx); } });
       }
       stage = "sent";
@@ -105,15 +105,14 @@ export function OwnerChainButton(props: {
     let sent: string | null = null;
     try {
       const contract = props.contract as Address, id = props.campaignId as Hex;
-      const { account } = await connectCelo();
-      if (!same(account, props.ownerAddress)) throw new Error(`Switch to the wallet that set the money aside (${props.ownerAddress.slice(0, 6)}…${props.ownerAddress.slice(-4)}).`);
+      const from = await connectCelo({ want: props.ownerAddress });
       await checkCampaignContract(contract);
       const call = props.kind === "object" ? { functionName: "object", args: [id, props.rewardId, openReasonHash(reason)] }
         : props.kind === "queue" ? { functionName: "queueReward", args: [id, props.rewardId, props.recipient, 0n, 0n, props.evidenceHash] }
         : props.kind === "removeAgent" ? { functionName: "setAgent", args: [id, ZERO_ADDRESS] }
         : props.kind === "restoreAgent" ? { functionName: "setAgent", args: [id, props.agent] }
         : { functionName: "refundUnused", args: [id] };
-      sent = await sendCelo({ address: contract, abi: escrowAbi, attribution: props.attribution, ...call });
+      sent = await sendCelo({ address: contract, abi: escrowAbi, attribution: props.attribution, from, ...call });
       setHash(sent);
       const record = () => props.kind === "object" ? confirmOpenObjectionAction(props.programId, props.claimId!, reason, sent)
         : props.kind === "queue" ? syncOwnerClaimAction(props.programId, props.claimId!)

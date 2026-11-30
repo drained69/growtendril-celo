@@ -70,16 +70,17 @@ describe("the wallet's own flow", () => {
     vi.useFakeTimers();
     const account = `0x${"a".repeat(40)}`, hash = `0x${"b".repeat(64)}`;
     const asked: string[] = [];
-    vi.stubGlobal("window", { ethereum: { request: async ({ method }: { method: string }) => {
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { ethereum: { request: async ({ method }: { method: string }) => {
       asked.push(method);
       if (method === "eth_requestAccounts") return [account];
       if (method === "eth_chainId") return "0xa4ec";
       if (method === "eth_sendTransaction") return hash;
       return null;
-    } } });
+    } } }));
     const browser = await import("@/lib/celo-browser");
     let sims = 0;
     const simulate = vi.spyOn(browser.celoReader, "simulateContract").mockImplementation((async (request: object) => { if (++sims < 2) throw refusal("funding failed"); return { request, result: undefined }; }) as never);
+    vi.spyOn(browser.celoReader, "getTransactionCount").mockResolvedValue(7);
     const wait = vi.spyOn(browser.celoReader, "waitForTransactionReceipt").mockResolvedValue({ status: "success" } as never);
     const steps: string[] = [];
     const sending = browser.sendCelo({ address: `0x${"c".repeat(40)}`, abi: parseAbi(["function go()"]) as never, functionName: "go", args: [], attribution: "0x1234", onAsk: () => steps.push("ask"), onSent: (h) => steps.push(h) });

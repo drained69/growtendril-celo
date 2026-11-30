@@ -4,6 +4,7 @@ import "@fontsource-variable/shantell-sans/full.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toast";
+import { WalletPicker } from "@/components/ui/wallet-picker";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://celo.growtendril.xyz"),
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Toaster />
+        <WalletPicker />
       </body>
     </html>
   );

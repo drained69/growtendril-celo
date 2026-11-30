@@ -13,9 +13,10 @@ export interface BrowserWallet { id: string; name: string; provider: Eip1193 }
 /** A problem already worded for the person. */
 export class WalletSignError extends Error {}
 
-const isProvider = (p: unknown): p is Eip1193 => !!p && typeof (p as Eip1193).request === "function";
+export const isProvider = (p: unknown): p is Eip1193 => !!p && typeof (p as Eip1193).request === "function";
 const isAddress = (a: unknown): a is string => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const same = sameAddress;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 /**
@@ -54,7 +55,7 @@ export function walletCode(e: unknown): number | null {
 const REJECTED = 4001, UNAUTHORIZED = 4100, BUSY = -32002;
 const unsupported = (code: number | null) => code === 4200 || code === -32601 || code === -32004;
 
-async function accountsOf(provider: Eip1193, method: "eth_accounts" | "eth_requestAccounts"): Promise<string[]> {
+export async function accountsOf(provider: Eip1193, method: "eth_accounts" | "eth_requestAccounts"): Promise<string[]> {
   const list = await provider.request({ method });
   return Array.isArray(list) ? list.filter(isAddress) : [];
 }
@@ -66,7 +67,7 @@ async function stillActive(provider: Eip1193, account: string): Promise<string> 
 }
 
 /** Opens the wallet's own account picker, or asks to connect again when it has none. */
-async function askForPermission(provider: Eip1193): Promise<string[]> {
+export async function askForPermission(provider: Eip1193): Promise<string[]> {
   try {
     await provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
   } catch (e) {

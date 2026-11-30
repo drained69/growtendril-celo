@@ -7,7 +7,7 @@ Last run: **November 30, 2026**. This page lists what has been checked, what is 
 | Check | How to run it | Result |
 |---|---|---|
 | TypeScript and production build | `npm run typecheck` · `npm run build` | Clean |
-| App tests | `npm test` | 540 passed in 52 files |
+| App tests | `npm test` | 584 passed in 53 files |
 | Contract tests | `cd contracts && forge test --no-match-contract Fork` | 72 passed, including 16 invariant tests |
 | Contract tests against real Celo USDC | `cd contracts && forge test --match-contract Fork --fork-url https://forno.celo.org` | 2 passed, one full cycle for each escrow |
 | App against the real contracts, on a private Celo fork | `npm run celo:e2e` | 22 of 22 checks passed |

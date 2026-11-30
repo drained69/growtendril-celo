@@ -10,14 +10,9 @@ import { keepValues } from "@/components/ui/submit";
 import { toDataSuffix } from "@celo/attribution-tags";
 import { balanceOfCalldata, transferCalldata } from "@/lib/erc20";
 import { fmtUsdc } from "@/lib/money";
+import { assertPinned, WalletActionError } from "@/lib/wallet-connect";
+import { sameAddress } from "@/lib/wallet-sign";
 import { clearAttempt, loadAttempt, passkeySendOutcome, relayFailureIsFinal, RETRY_AFTER_MS, saveAttempt, walletSendOutcome, type PaymentAttempt } from "@/lib/payment-attempt";
-
-type Eip1193 = { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> };
-declare global {
-  interface Window {
-    ethereum?: Eip1193;
-  }
-}
 
 /** Every digit: a rounded shortfall can leave a payer a fraction of a cent short. */
 const exact = (micro: number) => `${(micro / 1e6).toFixed(6)} USDC`;
@@ -205,37 +200,21 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
 
   const payWithWallet = async () => {
     if (sending.current || sentHash || expired || done.current) return;
-    const eth = window.ethereum;
-    if (!eth) {
-      toast.error("No browser wallet found", "Open this page inside a wallet app such as MiniPay, Valora or MetaMask, or send the USDC from any wallet using the details above.");
-      return;
-    }
     if (!tag) { toast.error("Payments are not configured", "The operator needs to configure the Celo attribution tag."); return; }
     let transactionRequested = false;
     try {
       sending.current = true;
       setSendError(null);
       setStatus("sending");
-      const [from] = (await eth.request({ method: "eth_requestAccounts" })) as string[];
-      if (!/^0x[0-9a-fA-F]{40}$/.test(from ?? "")) throw new Error("The wallet did not provide an account. Reconnect it and try again.");
-      if (from.toLowerCase() === p.payTo.toLowerCase()) {
+      // Loaded when needed: most visitors to this page never pay from a browser wallet.
+      const { askWallet, connectCelo } = await import("@/lib/celo-browser");
+      const connection = await connectCelo();
+      const { pinned } = connection, from = pinned.account, eth = pinned.provider;
+      if (sameAddress(from, p.payTo)) {
         setStatus("waiting");
         setSendError("Your wallet is connected with GrowTendril's billing address, so this payment would only send USDC to itself. Switch to the account you want to pay from, then try again.");
         return;
       }
-      const chainHex = `0x${p.chainId.toString(16)}`;
-      try {
-        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainHex }] });
-      } catch (e) {
-        if ((e as { code?: number }).code !== 4902) throw e;
-        await eth.request({
-          method: "wallet_addEthereumChain",
-          params: [{ chainId: chainHex, chainName: "Celo", nativeCurrency: { name: "Celo", symbol: "CELO", decimals: 18 }, rpcUrls: [p.rpcUrl], blockExplorerUrls: [p.explorer] }],
-        });
-        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainHex }] });
-      }
-      const activeChain = await eth.request({ method: "eth_chainId" });
-      if (typeof activeChain !== "string" || Number.parseInt(activeChain, 16) !== p.chainId) throw new Error("Switch your wallet to Celo before sending this payment.");
       // A transfer larger than the balance fails onchain and still costs the network fee. Check first;
       // if the balance can't be read, let the wallet decide.
       const raw = await eth.request({ method: "eth_call", params: [{ to: p.usdc, data: balanceOfCalldata(from) }, "latest"] }).catch(() => null);
@@ -247,22 +226,23 @@ export function PayInvoice(p: { invoiceId: string; payTo: string; amountMicro: n
           return;
         }
       }
+      await assertPinned(pinned);
       if (!mounted.current || done.current) return;
       if (!begin(from)) return;
       transactionRequested = true;
-      const hash = (await eth.request({ method: "eth_sendTransaction", params: [{ from, to: p.usdc, data: calldata, value: "0x0" }] })) as string;
+      const hash = (await askWallet(connection, () => eth.request({ method: "eth_sendTransaction", params: [{ from, to: p.usdc, data: calldata, value: "0x0" }] }))) as string;
       if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) return hold("We can’t tell whether your payment went through", "Your wallet answered with something that isn’t a transaction hash.");
       sent(hash);
     } catch (e) {
-      const msg = (e as { message?: string }).message ?? String(e);
+      const msg = e instanceof WalletActionError ? e.message : `The wallet couldn’t send the payment: ${String((e as { shortMessage?: string; message?: string })?.shortMessage ?? (e as Error)?.message ?? e).slice(0, 200)}`;
       const outcome = walletSendOutcome(e);
       if (!transactionRequested) {
         if (!mounted.current || done.current) return;
         setStatus("waiting");
-        if (outcome !== "cancelled") setSendError(`The wallet couldn’t send the payment: ${msg.slice(0, 200)}`);
+        if (outcome !== "cancelled") setSendError(msg);
       } else if (outcome === "cancelled") notPaid(null);
-      else if (outcome === "not_sent") notPaid(`The wallet couldn’t send the payment: ${msg.slice(0, 200)}`);
-      else hold("We can’t tell whether your payment went through", `Your wallet reported a problem after you approved it: ${msg.slice(0, 160)}`);
+      else if (outcome === "not_sent") notPaid(msg);
+      else hold("We can’t tell whether your payment went through", `Your wallet reported a problem after you approved it: ${msg}`);
     } finally {
       sending.current = false;
     }

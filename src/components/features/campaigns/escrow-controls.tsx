@@ -1,13 +1,15 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createPublicClient, createWalletClient, custom, http, keccak256, parseAbi, toHex, type Address, type EIP1193Provider, type Hex } from "viem";
+import { createPublicClient, http, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
 import { celo } from "viem/chains";
 import { isOutcomeEscrowCode, OUTCOME_ESCROW_ABI } from "@growth-tools/escrow";
 import { Button, Field, Input } from "@/components/ui";
 import { CopyField } from "@/components/ui/copy";
 import { fmtUsdc } from "@/lib/money";
 import { confirmEscrowFundingAction } from "@/server/actions/celo-rails";
+import { askWallet, connectCelo, walletError } from "@/lib/celo-browser";
+import { assertPinned } from "@/lib/wallet-connect";
 
 const USDC = "0xcebA9300f2b948710d2653dD7B07f33A8B32118C" as Address;
 const ERC20 = parseAbi(["function approve(address spender,uint256 amount) returns (bool)"]);
@@ -33,14 +35,8 @@ export function EscrowControls({ programId, contract, attribution, terms, reward
     try {
       if(!contract || !/^0x[\da-f]{40}$/i.test(contract))throw new Error("Escrow is not deployed yet");
       const escrow=contract as Address;
-      const provider=(window as unknown as {ethereum?:EIP1193Provider}).ethereum;
-      if(!provider)throw new Error("Open a browser with an EVM wallet to use escrow.");
-      const client=createWalletClient({chain:celo,transport:custom(provider)});
-      const [account]=await client.requestAddresses();
-      if(!account)throw new Error("Connect a wallet");
-      try { await client.switchChain({id:celo.id}); }
-      catch(e) { if((e as {code?:number}).code!==4902)throw e; await client.addChain({chain:celo}); await client.switchChain({id:celo.id}); }
-      if(await client.getChainId()!==celo.id || await readonly.getChainId()!==celo.id)throw new Error("Select Celo mainnet in your wallet");
+      const connection=await connectCelo(),{wallet:client,account}=connection;
+      if(await readonly.getChainId()!==celo.id)throw new Error("Celo couldn't be reached. Nothing was sent.");
       const code=await readonly.getCode({address:escrow});
       if(!code || !isOutcomeEscrowCode(code))throw new Error("The configured contract does not match the reviewed OutcomeRewardsEscrow.");
       const [token,hold]=await Promise.all([readonly.readContract({address:escrow,abi:OUTCOME_ESCROW_ABI,functionName:"token"}),readonly.readContract({address:escrow,abi:OUTCOME_ESCROW_ABI,functionName:"refundHold"})]);
@@ -55,7 +51,7 @@ export function EscrowControls({ programId, contract, attribution, terms, reward
       } else if(!funded) throw new Error("Fund this campaign first");
       const r=reward?keccak256(toHex(reward.id)):undefined;
       let hash:Hex;
-      const send=async(request:Parameters<typeof client.writeContract>[0])=>client.writeContract({...request,...(attribution?{dataSuffix:attribution}:{})} as Parameters<typeof client.writeContract>[0]);
+      const send=async(request:Parameters<typeof client.writeContract>[0])=>{await assertPinned(connection.pinned);return askWallet(connection,()=>client.writeContract({...request,...(attribution?{dataSuffix:attribution}:{})} as Parameters<typeof client.writeContract>[0]));};
       if(kind==="approve") {
         if(!window.confirm(`Allow the escrow contract to take exactly ${fmtUsdc(terms.budgetMicro)} of real USDC from this wallet on Celo mainnet?`))return;
         const {request}=await readonly.simulateContract({account,address:USDC,abi:ERC20,functionName:"approve",args:[escrow,BigInt(terms.budgetMicro)]});
@@ -89,7 +85,7 @@ export function EscrowControls({ programId, contract, attribution, terms, reward
       if(receipt.status!=="success"){setMessage("The transaction reverted on Celo. No escrow state changed.");return;}
       if(kind==="fund")await bind(account);
       setMessage("Confirmed on Celo.");
-    } catch(e) {setMessage(submittedHash?"Could not confirm this action. Check its transaction before retrying.":e instanceof Error?e.message.slice(0,220):"The escrow action could not be completed.");}
+    } catch(e) {setMessage(submittedHash?"Could not confirm this action. Check its transaction before retrying.":walletError(e));}
     finally{setBusy(false);}
   }
   const off=busy||!contract;

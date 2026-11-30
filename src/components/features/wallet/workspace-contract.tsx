@@ -11,7 +11,7 @@ import { CopyField } from "@/components/ui/copy";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/ui/submit";
 import { GROWTH_FACTORY_ABI, GROWTH_WORKSPACE_ABI } from "@/lib/celo-protocol-abi";
-import { celoReader, connectCelo, sendCelo, walletError } from "@/lib/celo-browser";
+import { celoReader, connectCelo, sendCelo, walletError, type Connection } from "@/lib/celo-browser";
 import { linkWorkspaceAction, syncProtocolAction } from "@/server/actions/protocol";
 import type { ProtocolView } from "@/server/integrations/celo/protocol";
 
@@ -51,7 +51,7 @@ export function WorkspaceContract({ view, canManage }: { view: ProtocolView; can
       }
     });
   };
-  const send = (functionName: string, args: readonly unknown[]) => sendCelo({ address: view.workspace!, abi: workspaceAbi, functionName, args, attribution: view.attribution });
+  const send = (functionName: string, args: readonly unknown[], from?: Connection) => sendCelo({ address: view.workspace!, abi: workspaceAbi, functionName, args, attribution: view.attribution, from });
   const linked = async (message: string) => {
     const r = await syncProtocolAction();
     if (!r.ok) throw new Error(r.error);
@@ -60,10 +60,10 @@ export function WorkspaceContract({ view, canManage }: { view: ProtocolView; can
 
   const create = () => run(async () => {
     if (!view.operator) throw new Error("This server isn't set up to create Payout accounts yet. Ask the GrowTendril operator.");
-    const { account } = await connectCelo();
+    const from = await connectCelo(), { account } = from;
     const predicted = await celoReader.readContract({ address: view.factory, abi: GROWTH_FACTORY_ABI, functionName: "addressOf", args: [account, view.ref] });
     const exists = await celoReader.readContract({ address: view.factory, abi: GROWTH_FACTORY_ABI, functionName: "isWorkspace", args: [predicted] });
-    if (!exists) await sendCelo({ address: view.factory, abi: GROWTH_FACTORY_ABI as Abi, functionName: "createWorkspace", args: [view.ref, view.operator, policyArgs(view.policy)], attribution: view.attribution });
+    if (!exists) await sendCelo({ address: view.factory, abi: GROWTH_FACTORY_ABI as Abi, functionName: "createWorkspace", args: [view.ref, view.operator, policyArgs(view.policy)], attribution: view.attribution, from });
     const saved = await linkWorkspaceAction(predicted);
     if (!saved.ok) throw new Error(saved.error);
     return exists ? "Your Payout account is connected" : "Your Payout account is ready";
@@ -74,8 +74,8 @@ export function WorkspaceContract({ view, canManage }: { view: ProtocolView; can
     return `${token} added to your Payout account`;
   });
   const withdraw = () => run(async () => {
-    const { account } = await connectCelo();
-    await send("withdraw", [TOKENS[token], account, parseUnits(amount.trim(), 6)]);
+    const from = await connectCelo();
+    await send("withdraw", [TOKENS[token], from.account, parseUnits(amount.trim(), 6)], from);
     setAmount("");
     return `${token} sent back to your wallet`;
   });

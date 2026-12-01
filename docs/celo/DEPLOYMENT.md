@@ -97,6 +97,8 @@ Conversions sell USD₮ through Textile FX, and each one needs the owner's appro
 - **`TEXTILE_API_KEY`**, a partner key from [Textile](https://app.textilecredit.com). Textile quotes a contract wallet only when the request carries one. Without it the payment stops and no funds move.
 - **USD₮ in the workspace contract.** Add it from the Payout account page.
 
+GrowTendril adds the attribution tag itself and never asks Textile to add one, with or without a key. Textile's own tag would end the transaction with Textile's account codes, and only the last tag is read.
+
 ## 9. Altana passkey wallets
 
 No server setup is needed. The owner creates the wallet with a passkey, funds it, and gives the agent a capped, expiring key on the Payout account page.

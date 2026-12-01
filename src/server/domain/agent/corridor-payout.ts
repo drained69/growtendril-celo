@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { encodeFunctionData, erc20Abi, type Address, type Hash, type Hex, type Log } from "viem";
+import { encodeFunctionData, erc20Abi, type Address, type Hash, type Log } from "viem";
 import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { fmtUsdc } from "@/lib/money";
@@ -66,7 +66,7 @@ async function viaAltana(db: DB, tx: Tx, wallet: Wallet, token: PayoutToken, quo
   // One atomic batch: either the creator is paid in local currency or no funds move.
   const calls: AltanaCall[] = [
     ...(allowance > 0n ? [approve(0n)] : []), approve(quote.takerPays),
-    {to: quote.swap.to, data: quote.tagged ? quote.swap.data : tagged(quote.swap.data), value: 0n},
+    {to: quote.swap.to, data: tagged(quote.swap.data), value: 0n},
     {to: PAYOUT_TOKENS[token].address, data: tagged(encodeFunctionData({abi: erc20Abi, functionName: "transfer", args: [recipient, quote.buyAmount]})), value: 0n},
   ];
   const sent = await altanaExecute(db, tx.projectId, calls);
@@ -97,10 +97,9 @@ async function viaAgentWallet(db: DB, tx: Tx, wallet: Wallet, token: PayoutToken
     if (quote.takerPays > first.takerPays) throw new Error("The refreshed quote costs more than the approved allowance. No funds moved.");
     await db.update(s.corridorPayouts).set({rfqId: quote.rfqId, takerPaysMicro: Number(quote.takerPays), buyAmount: quote.buyAmount.toString(), feeAmount: quote.feeAmount.toString(), rateRay: quote.rateRay, updatedAt: new Date()}).where(eq(s.corridorPayouts.id, rowId));
   }
-  // A quote with Textile's tag already carries ours; an explicit empty suffix prevents a second one.
   let swapHash: Hash;
   try {
-    swapHash = await client.sendTransaction({to: quote.swap.to, data: quote.swap.data, value: 0n, ...(quote.tagged ? {dataSuffix: "0x" as Hex} : {})});
+    swapHash = await client.sendTransaction({to: quote.swap.to, data: quote.swap.data, value: 0n});
   } catch {
     throw new ChainOutcomeUnknownError("The Celo RPC did not confirm that the conversion was sent. It may still land.");
   }

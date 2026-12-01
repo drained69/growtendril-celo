@@ -13,14 +13,13 @@ const firmQuote = z.object({
   status: z.string(),
   reason: z.string().optional(),
   retryAfterMs: z.number().optional(),
-  attributionSuffix: z.string().nullable().optional(),
   quote: z.object({sellAmount: atomic, buyAmount: atomic, feeAmount: atomic, takerPays: atomic, rateRay: atomic, expiresAt: z.string(), reactor: z.string(), taker: z.string()}).optional(),
   transactions: z.object({approval: tx.optional(), swap: tx}).optional(),
 });
 
 export class TextileError extends Error {}
 export interface CorridorPreview {status: "preview" | "no_quote"; buyAmount: string | null; feeAmount: string | null; rateRay: string | null; reason: string | null}
-export interface CorridorQuote {rfqId: string; claimToken: string | null; takerPays: bigint; buyAmount: bigint; feeAmount: bigint; rateRay: string; expiresAt: number; swap: {to: Address; data: Hex}; tagged: boolean}
+export interface CorridorQuote {rfqId: string; claimToken: string | null; takerPays: bigint; buyAmount: bigint; feeAmount: bigint; rateRay: string; expiresAt: number; swap: {to: Address; data: Hex}}
 export type TakerProofSigner = (challenge: {domain: {name: string; version: string; chainId: number}; types: {TakerControl: {name: string; type: string}[]}; primaryType: "TakerControl"; message: {taker: Address; chainId: bigint; nonce: Hex; issuedAt: bigint}}) => Promise<Hex>;
 
 const apiKey = () => process.env.TEXTILE_API_KEY?.trim() || null;
@@ -61,13 +60,16 @@ export function validateCorridorQuote(data: unknown, expected: {sellMicro: bigin
   if (BigInt(swap.value) !== 0n || !isHex(swap.data) || swap.data.length < 10) throw new TextileError("The quote contains an invalid swap transaction.");
   if (takerPays <= 0n || takerPays > expected.sellMicro || buyAmount <= 0n) throw new TextileError("The quote does not match the approved amount.");
   if (!Number.isFinite(expiresAt) || expiresAt <= (expected.now ?? Date.now())) throw new TextileError("The quote expired before it could be used.");
-  return {rfqId: d.rfqId, claimToken: d.claimToken ?? null, takerPays, buyAmount, feeAmount: BigInt(quote.feeAmount), rateRay: quote.rateRay, expiresAt, swap: {to: TEXTILE_REACTOR, data: swap.data}, tagged: !!d.attributionSuffix};
+  return {rfqId: d.rfqId, claimToken: d.claimToken ?? null, takerPays, buyAmount, feeAmount: BigInt(quote.feeAmount), rateRay: quote.rateRay, expiresAt, swap: {to: TEXTILE_REACTOR, data: swap.data}};
 }
 
-/** Firm quote bound to `taker`. A partner key also lets a smart wallet quote and adds the attribution tag. */
+/**
+ * Firm quote bound to `taker`. A partner key also lets a smart wallet quote.
+ * Textile's `includeAttribution` stays off: it ends the swap data with Textile's account codes, and only the
+ * last tag in a transaction is read. Whoever sends the swap adds our own tag after it, so ours is the only one.
+ */
 export async function requestCorridorQuote(p: {token: PayoutToken; sellMicro: bigint; taker: Address; signProof?: TakerProofSigner}): Promise<CorridorQuote> {
-  const code = process.env.CELO_ATTRIBUTION_CODE;
-  const base = {...requestBody(p.token, p.sellMicro), taker: p.taker, ...(apiKey() && code ? {includeAttribution: true, builderCodes: [code]} : {})};
+  const base = {...requestBody(p.token, p.sellMicro), taker: p.taker};
   if (!apiKey() && !p.signProof) throw new TextileError("Add a Textile API key to convert from a smart wallet.");
   let r = await send("/rfq/request", base, 75_000);
   if (r.status === 401 && r.reason === "proof_of_control_required" && p.signProof) {

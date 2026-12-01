@@ -12,6 +12,7 @@ import {
   primaryKey,
   pgEnum,
 } from "drizzle-orm/pg-core";
+import type { Duel, Judgement } from "@/lib/contests";
 import { sql } from "drizzle-orm";
 
 /**
@@ -1155,8 +1156,12 @@ export const openCampaigns = pgTable("open_campaigns", {
   task: text("task").notNull(),
   proofKind: text("proof_kind").notNull(), // x | bluesky | youtube | tiktok | link
   requiredText: text("required_text"),
+  /** everyone: each approved person is paid. contest: an AI judge ranks the entries and the best ones win. */
+  kind: text("kind").notNull().default("everyone"),
   criteria: text("criteria"),
   minScore: integer("min_score"),
+  /** Contests: words every entry must include. */
+  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
   durationDays: integer("duration_days").notNull(),
   /** Fixed when the owner first prepares funding; part of the terms hash. */
   endsAt: timestamp("ends_at", { withTimezone: true }),
@@ -1164,6 +1169,13 @@ export const openCampaigns = pgTable("open_campaigns", {
   termsVersion: text("terms_version"),
   termsHash: text("terms_hash"),
   autoApprove: boolean("auto_approve").notNull().default(true),
+  /** When new entries stopped: the end date, or earlier if the owner closed it. */
+  entriesClosedAt: timestamp("entries_closed_at", { withTimezone: true }),
+  /** Contests: when the ranking became final, and its fingerprint. */
+  resultsAt: timestamp("results_at", { withTimezone: true }),
+  resultsHash: text("results_hash"),
+  /** Contests: close calls at the last winning place, compared two at a time. */
+  duels: jsonb("duels").$type<Duel[]>().notNull().default([]),
   agentAddress: text("agent_address"),
   escrowContract: text("escrow_contract"),
   escrowSalt: text("escrow_salt"),
@@ -1214,11 +1226,17 @@ export const openClaims = pgTable("open_claims", {
   participantId: text("participant_id").notNull().unique().references(() => openParticipants.id, { onDelete: "cascade" }),
   proofUrl: text("proof_url").notNull(),
   // checking | needs_owner | rejected | approved_waiting | queueing | approved_queued | objected | paid
+  // contests also use: entered | not_selected
   status: text("status").notNull().default("checking"),
   checks: jsonb("checks").$type<{ key: string; result: "pass" | "fail" | "unsure"; detail: string }[]>().notNull().default([]),
   score: integer("score"),
   author: text("author"),
   proofTextHash: text("proof_text_hash"),
+  /** Contests: the post's own words, kept so the ranking can be checked later. */
+  proofText: text("proof_text"),
+  judgement: jsonb("judgement").$type<Judgement>(),
+  judgedAt: timestamp("judged_at", { withTimezone: true }),
+  rank: integer("rank"),
   quality: integer("quality"),
   outcomes: integer("outcomes").notNull().default(0),
   amountMicro: micro("amount_micro"),

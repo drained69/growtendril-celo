@@ -4,8 +4,9 @@ import { geminiEnabled, geminiStructured } from "./gemini";
 import type { StructuredResult } from "./types";
 
 /**
- * The optional AI layer. It only handles language tasks (reading a product site, writing prose);
- * it never sets scores or triggers payments, and every caller falls back to deterministic logic.
+ * The optional AI layer. It handles language tasks: reading a product site, writing prose, and scoring
+ * contest entries against a fixed rubric. It never decides who is paid or triggers a payment, and every
+ * caller has a fallback (deterministic logic, or a person deciding) when it is off or fails.
  * Gemini is used while GEMINI_API_KEY is set, Claude otherwise; LLM_PROVIDER forces one.
  */
 export type AiProvider = "gemini" | "claude";

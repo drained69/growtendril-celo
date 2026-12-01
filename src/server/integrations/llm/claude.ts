@@ -5,7 +5,7 @@ import type { StructuredResult } from "./types";
 
 /**
  * Optional Claude layer. GrowTendril uses it for language tasks only (reading a product site,
- * drafting a brief). It never sets scores and never triggers payments. When no key is set,
+ * drafting a brief, scoring a contest entry). It never triggers payments. When no key is set,
  * or a call fails, every caller falls back to deterministic logic and says so.
  */
 

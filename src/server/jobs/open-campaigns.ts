@@ -3,7 +3,7 @@ import { getAddress, type Address, type Hex } from "viem";
 import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { audit } from "@/server/db/helpers";
-import { COLLECT_WINDOW_MS, openEvidenceHash, type OnchainCampaign, type OnchainReward } from "@/lib/open-campaigns";
+import { COLLECT_WINDOW_MS, contestEvidence, openEvidenceHash, type OnchainCampaign, type OnchainReward } from "@/lib/open-campaigns";
 import { applyRewardState, reviewEndsAt } from "@/server/domain/growth/open-campaigns";
 import { tellParticipant } from "@/server/domain/growth/open-emails";
 import { openException } from "@/server/domain/reconcile/exceptions";
@@ -42,7 +42,7 @@ export async function openEscrowTick(db: DB, agent?: EscrowAgent, now = new Date
   const a = agent ?? await liveEscrowAgent();
   const out = { ended: 0, checked: 0, queued: 0, paid: 0, synced: 0, alerts: 0, errors: [] as string[] };
 
-  out.ended = (await db.update(s.openCampaigns).set({ status: "ended", updatedAt: now })
+  out.ended = (await db.update(s.openCampaigns).set({ status: "ended", entriesClosedAt: now, updatedAt: now })
     .where(and(eq(s.openCampaigns.status, "live"), lt(s.openCampaigns.endsAt, now))).returning({ id: s.openCampaigns.id })).length;
 
   const checking = await db.select({ id: s.openClaims.id }).from(s.openClaims)
@@ -97,7 +97,7 @@ export async function openEscrowTick(db: DB, agent?: EscrowAgent, now = new Date
       }
       const [mine] = await db.update(s.openClaims).set({ status: "queueing", updatedAt: now }).where(and(eq(s.openClaims.id, claim.id), eq(s.openClaims.status, "approved_waiting"))).returning();
       if (!mine) continue;
-      const evidence = openEvidenceHash({ claimId: claim.id, proofUrl: claim.proofUrl, proofTextHash: claim.proofTextHash, decidedBy: claim.decidedBy });
+      const evidence = openEvidenceHash({ claimId: claim.id, proofUrl: claim.proofUrl, proofTextHash: claim.proofTextHash, decidedBy: claim.decidedBy, contest: contestEvidence(campaign, claim) });
       let hash: Hex | null = null;
       try {
         hash = await a.queue(contract, id, rewardId, getAddress(to), evidence);

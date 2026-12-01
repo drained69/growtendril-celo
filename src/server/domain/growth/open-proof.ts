@@ -7,7 +7,8 @@ import type { ProofKind } from "@/lib/open-campaigns";
  * plain HTML may hide text behind scripts or sign-in walls, so a miss there goes to the owner.
  */
 export type ProofRead =
-  | { ok: true; text: string; author: string | null; exact: boolean; source: string }
+  /** `body` is only the post's own words, without the author line around it. */
+  | { ok: true; text: string; author: string | null; exact: boolean; source: string; body?: string }
   | { ok: false; reason: string; author: string | null };
 export type ProofReader = (url: string, kind: ProofKind) => Promise<ProofRead>;
 type Fetch = typeof getPublicText;
@@ -58,7 +59,10 @@ async function readX(fetch: Fetch, url: string): Promise<ProofRead> {
   const data = await json(fetch, `https://publish.twitter.com/oembed?omit_script=1&dnt=true&url=${encodeURIComponent(url)}`) as { html?: string; author_url?: string };
   if (!data.html) return { ok: false, reason: "X did not return this post", author: authorFromUrl(url) };
   const handle = data.author_url?.split("/").filter(Boolean).pop()?.toLowerCase();
-  return { ok: true, text: htmlToText(data.html), author: handle ? `x:${handle}` : authorFromUrl(url), exact: true, source: "x" };
+  const post = data.html.match(/<p[^>]*>([\s\S]*?)<\/p>/i)?.[1];
+  const text = htmlToText(data.html);
+  // X shortens every link and cuts long posts, so a code or link we can't see may still be there.
+  return { ok: true, text, author: handle ? `x:${handle}` : authorFromUrl(url), exact: !/\bt\.co\//i.test(text), source: "x", body: post ? htmlToText(post) : text };
 }
 
 async function readBluesky(fetch: Fetch, url: string): Promise<ProofRead> {
@@ -72,7 +76,7 @@ async function readBluesky(fetch: Fetch, url: string): Promise<ProofRead> {
   const post = data.posts?.[0];
   if (!post?.record) return { ok: false, reason: "Bluesky did not return this post", author: authorFromUrl(url) };
   const links = (post.record.facets ?? []).flatMap(f => (f.features ?? []).map(x => x.uri ?? "")).concat(post.embed?.external?.uri ?? "");
-  return { ok: true, text: [post.record.text ?? "", ...links].join("\n"), author: `bluesky:${(post.author?.handle ?? actor).toLowerCase()}`, exact: true, source: "bluesky" };
+  return { ok: true, text: [post.record.text ?? "", ...links].join("\n"), author: `bluesky:${(post.author?.handle ?? actor).toLowerCase()}`, exact: true, source: "bluesky", body: post.record.text ?? "" };
 }
 
 async function readTikTok(fetch: Fetch, url: string): Promise<ProofRead> {

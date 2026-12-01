@@ -12,13 +12,14 @@ export default async function FundOpenCampaignPage({ params }: { params: Promise
   if (!row) notFound();
   const { campaign: c, program: p } = row;
   if (!["draft", "funding"].includes(c.status)) redirect(`/app/campaigns/${id}`);
-  const total = p.baseMicro * p.slots, contract = (await liveChain()).contract();
+  const contest = c.kind === "contest", total = p.baseMicro * p.slots, contract = (await liveChain()).contract();
   return <div className="mx-auto max-w-2xl space-y-5">
     <PageHeader title="Set the money aside" description={c.title} actions={<LinkButton href={`/app/campaigns/${id}`}>Back to the campaign</LinkButton>} />
     <Card><CardHeader title="What you're setting aside" /><CardBody className="space-y-4">
       <KeyValue items={[
-        { k: "Reward", v: `${fmtUsdc(p.baseMicro)} per person` },
-        { k: "People", v: p.slots },
+        { k: contest ? "Prize" : "Reward", v: `${fmtUsdc(p.baseMicro)} per ${contest ? "winner" : "person"}` },
+        { k: contest ? "Winners" : "People", v: p.slots },
+        ...(contest ? [{ k: "Keywords", v: c.keywords.length ? c.keywords.join(", ") : "None" }, { k: "Lowest score that can win", v: `${c.minScore ?? 0} of 100` }] : []),
         { k: "Total", v: <strong>{fmtUsdc(total)}</strong> },
         { k: "Runs for", v: `${c.durationDays} days from now` },
         { k: "Proof", v: `${PROOF_LABEL[c.proofKind as ProofKind]}${c.requiredText ? `, including "${c.requiredText}"` : ""}` },

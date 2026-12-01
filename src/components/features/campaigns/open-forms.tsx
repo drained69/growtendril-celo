@@ -6,7 +6,8 @@ import { toast } from "@/components/ui/toast";
 import { keepValues } from "@/components/ui/submit";
 import type { ActionResult } from "@/server/actions/_common";
 import { createOpenCampaignAction, joinOpenCampaignAction, openAgreementAction, rejectOpenClaimAction, submitOpenClaimAction } from "@/server/actions/open-campaigns";
-import { OPEN_LIMITS, PROOF_KINDS, PROOF_LABEL } from "@/lib/open-campaigns";
+import { OPEN_LIMITS, PROOF_KINDS, PROOF_LABEL, type CampaignKind } from "@/lib/open-campaigns";
+import { CONTEST_LIMITS, DEFAULT_MIN_SCORE, RUBRIC } from "@/lib/contests";
 import { walletError } from "@/lib/celo-browser";
 import { discoverWallets, signWithWallet, WalletSignError, type BrowserWallet } from "@/lib/wallet-sign";
 
@@ -27,23 +28,50 @@ function ActionForm({ action: server, children, label, variant = "primary", size
   </form>;
 }
 
-export function NewOpenCampaignForm() {
+const KINDS = [
+  { kind: "everyone", name: "Pay everyone", text: "Each person who does it right gets the same reward." },
+  { kind: "contest", name: "Contest", text: "AI scores every post. The best ones win." },
+] as const;
+
+export function NewOpenCampaignForm({ contests = true }: { contests?: boolean }) {
+  const [kind, setKind] = useState<CampaignKind>("everyone");
   const [reward, setReward] = useState("2"), [people, setPeople] = useState("10");
+  const contest = kind === "contest";
+  const choose = (next: CampaignKind) => {
+    if (next === kind) return;
+    setKind(next);
+    setReward(next === "contest" ? "10" : "2"); setPeople(next === "contest" ? "3" : "10");
+  };
   const total = (Number(reward) || 0) * (Number(people) || 0);
   const tooMuch = total > OPEN_LIMITS.maxTotalMicro / 1e6 || Number(reward) > OPEN_LIMITS.maxRewardMicro / 1e6;
   return <ActionForm action={createOpenCampaignAction} label="Save and continue">
-    <Field label="Campaign name" htmlFor="oc-title" hint="People see this on the campaign page."><Input id="oc-title" name="title" required minLength={3} maxLength={80} placeholder="Tell your friends about our bakery" /></Field>
-    <Field label="What should people do?" htmlFor="oc-task" hint="Be specific. For example: post a photo of your order and say what you liked."><Textarea id="oc-task" name="task" rows={4} required minLength={20} maxLength={1500} placeholder="Post about your visit to our shop with a photo, and say what you liked." /></Field>
+    <fieldset className="space-y-2">
+      <legend className="text-[12.5px] font-medium text-ink">Who gets paid?</legend>
+      <div className="grid gap-3 sm:grid-cols-2">{KINDS.map(k => {
+        const off = k.kind === "contest" && !contests;
+        return <label key={k.kind} className={`cursor-pointer rounded-2xl border p-4 text-sm ${kind === k.kind ? "border-accent bg-accent/[0.06]" : "border-line"} ${off ? "cursor-not-allowed opacity-50" : ""}`}>
+          <span className="flex items-center gap-2 font-medium"><input type="radio" name="kind" value={k.kind} checked={kind === k.kind} disabled={off} onChange={() => choose(k.kind)} className="accent-[var(--color-accent)]" />{k.name}</span>
+          <span className="mt-1 block text-xs text-ink-3">{off ? "Not available on this server: the AI judge isn't switched on." : k.text}</span>
+        </label>;
+      })}</div>
+    </fieldset>
+    <Field label={contest ? "Contest name" : "Campaign name"} htmlFor="oc-title" hint={contest ? "People see this on the contest page." : "People see this on the campaign page."}><Input id="oc-title" name="title" required minLength={3} maxLength={80} placeholder={contest ? "Best post about our sourdough" : "Tell your friends about our bakery"} /></Field>
+    <Field label={contest ? "What should people post?" : "What should people do?"} htmlFor="oc-task" hint={contest ? "What you're asking for. The judge scores how well each post does this." : "Be specific. For example: post a photo of your order and say what you liked."}><Textarea id="oc-task" name="task" rows={4} required minLength={20} maxLength={1500} placeholder={contest ? "Post about a time our bread made a meal better." : "Post about your visit to our shop with a photo, and say what you liked."} /></Field>
+    {contest && <Field label="What makes a great post?" htmlFor="oc-criteria" hint="Tell the judge what you value, in plain words. People see this before they enter."><Textarea id="oc-criteria" name="criteria" rows={3} required minLength={20} maxLength={800} placeholder="A real moment, told in a fresh way. Specific details beat general praise." /></Field>}
+    {contest && <Field label="Keywords every post must include (optional)" htmlFor="oc-keywords" hint={`Up to ${CONTEST_LIMITS.maxKeywords}, separated by commas. Add #ad so readers know the post can win money.`}><Input id="oc-keywords" name="keywords" maxLength={400} defaultValue="#ad" placeholder="#ad, sourdough" /></Field>}
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="How do they prove it?" htmlFor="oc-proof"><Select id="oc-proof" name="proofKind" defaultValue="x">{PROOF_KINDS.map(k => <option key={k} value={k}>{PROOF_LABEL[k]}</option>)}</Select></Field>
-      <Field label="Words the post must include (optional)" htmlFor="oc-text" hint="For example #ad, so readers know it's paid."><Input id="oc-text" name="requiredText" maxLength={40} placeholder="#ad" /></Field>
-      <Field label="Reward per person (USDC)" htmlFor="oc-reward" hint="USDC is a digital dollar: 1 USDC = $1."><Input id="oc-reward" name="reward" inputMode="decimal" required value={reward} onChange={e => setReward(e.target.value)} pattern="^\d+(\.\d{1,6})?$" /></Field>
-      <Field label="How many people" htmlFor="oc-people"><Input id="oc-people" name="people" type="number" min={1} max={OPEN_LIMITS.maxPeople} step={1} required value={people} onChange={e => setPeople(e.target.value)} /></Field>
-      <Field label="Ends in (days)" htmlFor="oc-days" hint="The end date is fixed when you set the money aside."><Input id="oc-days" name="days" type="number" min={1} max={OPEN_LIMITS.maxDays} step={1} required defaultValue={14} /></Field>
+      <Field label={contest ? "Where do they post?" : "How do they prove it?"} htmlFor="oc-proof" hint={contest ? "The judge reads the words, not pictures or video. On X it reads about the first 280 characters." : undefined}><Select id="oc-proof" name="proofKind" defaultValue="x">{PROOF_KINDS.map(k => <option key={k} value={k}>{PROOF_LABEL[k]}</option>)}</Select></Field>
+      {!contest && <Field label="Words the post must include (optional)" htmlFor="oc-text" hint="For example #ad, so readers know it's paid."><Input id="oc-text" name="requiredText" maxLength={40} placeholder="#ad" /></Field>}
+      <Field label={contest ? "How many winners" : "How many people"} htmlFor="oc-people" hint={contest ? "The top entries win. Anyone can enter." : undefined}><Input id="oc-people" name="people" type="number" min={1} max={contest ? CONTEST_LIMITS.maxWinners : OPEN_LIMITS.maxPeople} step={1} required value={people} onChange={e => setPeople(e.target.value)} /></Field>
+      <Field label={contest ? "Prize per winner (USDC)" : "Reward per person (USDC)"} htmlFor="oc-reward" hint="USDC is a digital dollar: 1 USDC = $1."><Input id="oc-reward" name="reward" inputMode="decimal" required value={reward} onChange={e => setReward(e.target.value)} pattern="^\d+(\.\d{1,6})?$" /></Field>
+      {contest && <Field label="Lowest score that can win" htmlFor="oc-min" hint="Out of 100. Prizes nobody earns come back to you."><Input id="oc-min" name="minScore" type="number" min={0} max={100} step={1} required defaultValue={DEFAULT_MIN_SCORE} /></Field>}
+      <Field label={contest ? "Entries close in (days)" : "Ends in (days)"} htmlFor="oc-days" hint="The end date is fixed when you set the money aside."><Input id="oc-days" key={kind} name="days" type="number" min={1} max={OPEN_LIMITS.maxDays} step={1} required defaultValue={contest ? 7 : 14} /></Field>
     </div>
     <div aria-live="polite" className="rounded-2xl border border-line p-4 text-sm space-y-1.5">
       <p>You&apos;ll set aside <strong>${total.toFixed(2)}</strong> in USDC from your own wallet.</p>
-      <p className="text-xs text-ink-3">Each spot pays one person once. GrowTendril checks every claim and you can object to any approved reward for 3 days before it&apos;s paid. Money nobody earned comes back to you 7 days after the campaign ends.</p>
+      {contest
+        ? <p className="text-xs text-ink-3">After entries close, an AI judge scores every post out of 100: {RUBRIC.map(r => `${r.label.toLowerCase()} (${r.points})`).join(", ")}. The top {Number(people) > 0 ? Number(people) : ""} win the same prize each. You can object to any winner for 3 days before they&apos;re paid.</p>
+        : <p className="text-xs text-ink-3">Each spot pays one person once. GrowTendril checks every claim and you can object to any approved reward for 3 days before it&apos;s paid. Money nobody earned comes back to you 7 days after the campaign ends.</p>}
       {tooMuch && <p className="text-critical">For now a campaign can set aside at most ${OPEN_LIMITS.maxTotalMicro / 1e6} and pay at most ${OPEN_LIMITS.maxRewardMicro / 1e6} per person.</p>}
     </div>
   </ActionForm>;

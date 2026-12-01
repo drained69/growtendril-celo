@@ -11,7 +11,9 @@ import {
   agreementMessage, openCampaignKey, openEconomics, openRewardId, openSalt, openTermsHash, openTermsText, slugify,
   type OnchainCampaign, type OnchainReward, type ProofKind,
 } from "@/lib/open-campaigns";
+import { CONTEST_LIMITS, CONTEST_TERMS_VERSION } from "@/lib/contests";
 import { publicLink } from "@/lib/creator-campaigns";
+import { judgeAvailable } from "@/server/domain/growth/contest-judge";
 import { isPayableAddress } from "@/server/domain/growth/experiments";
 import { currentMonth } from "@/server/domain/growth/monthly-budget";
 import { checkOpenClaim } from "@/server/domain/growth/open-claim-check";
@@ -101,7 +103,8 @@ export async function myOpenJoins(db: DB, userId: string) {
 // ───────────────────────────── owner: create and fund ─────────────────────────────
 
 export async function createOpenCampaign(db: DB, projectId: string, userId: string, input: unknown) {
-  const v = OpenCampaignInput.parse(input), economics = openEconomics(v);
+  const v = OpenCampaignInput.parse(input), economics = openEconomics(v), contest = v.kind === "contest";
+  if (contest && !judgeAvailable()) throw new Error("The AI judge isn't switched on for this server, so contests can't be created yet.");
   const mission = await currentMonth(db, projectId);
   if (!mission) throw new Error("Set your monthly budget on the Goal page first, then create a campaign.");
   const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
@@ -111,11 +114,12 @@ export async function createOpenCampaign(db: DB, projectId: string, userId: stri
     // Budget 0: the money sits in the campaign contract, not in the monthly budget, so it is never counted twice.
     await tx.insert(s.experiments).values({ id: experimentId, projectId, missionId: mission.id, number: await nextNumber(tx as unknown as DB, "experiments", projectId),
       title: v.title, hypothesis: `People who ${v.task.slice(0, 160)} bring in new customers.`, channel: "creator_program", budgetCategory: "kol",
-      target: `${v.people} people`, action: v.task, budgetMicro: 0, successEvent: "signup", successTarget: v.people, stopMaxCpaMicro: v.reward, stopAfterSpendMicro: 0,
+      target: contest ? `${v.people} winners` : `${v.people} people`, action: v.task, budgetMicro: 0, successEvent: "signup", successTarget: v.people, stopMaxCpaMicro: v.reward, stopAfterSpendMicro: 0,
       timeframeDays: v.days, startsAt: now, endsAt, status: "running", dataMode: "LIVE" });
     await tx.insert(s.creatorPrograms).values({ id: programId, projectId, experimentId, topic: v.title, platform: v.proofKind, brief: v.task, slots: v.people,
       cashLimitMicro: economics.totalMicro, baseMicro: v.reward, qualityBonusMicro: 0, outcomeBonusMicro: 0, outcomeCap: 0, mode: "open", escrowVersion: "campaign-escrow-1" });
-    await tx.insert(s.openCampaigns).values({ id, projectId, programId, slug, title: v.title, task: v.task, proofKind: v.proofKind, requiredText: v.requiredText,
+    await tx.insert(s.openCampaigns).values({ id, projectId, programId, slug, title: v.title, task: v.task, proofKind: v.proofKind, requiredText: contest ? null : v.requiredText,
+      kind: v.kind, criteria: contest ? v.criteria : null, keywords: contest ? v.keywords : [], minScore: contest ? v.minScore : null,
       durationDays: v.days, createdBy: userId });
   });
   await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.create", target: id, data: { ...economics, terms: v, business: project.name } });
@@ -152,9 +156,10 @@ export async function prepareOpenFunding(db: DB, projectId: string, userId: stri
     const [project] = await db.select({ name: s.projects.name }).from(s.projects).where(eq(s.projects.id, projectId));
     const endsAt = new Date(Math.ceil((now + campaign.durationDays * 86_400_000) / 60_000) * 60_000);
     const termsText = openTermsText({ business: project.name, title: campaign.title, slug: campaign.slug, task: campaign.task, proofKind: campaign.proofKind as ProofKind,
-      requiredText: campaign.requiredText, rewardMicro: program.baseMicro, people: program.slots, endsAt });
+      requiredText: campaign.requiredText, rewardMicro: program.baseMicro, people: program.slots, endsAt,
+      contest: campaign.kind === "contest" ? { criteria: campaign.criteria ?? "", keywords: campaign.keywords, minScore: campaign.minScore ?? 0 } : undefined });
     const agent = c.agent();
-    const [updated] = await db.update(s.openCampaigns).set({ status: "funding", endsAt, termsText, termsVersion: OPEN_TERMS_VERSION, termsHash: openTermsHash(termsText),
+    const [updated] = await db.update(s.openCampaigns).set({ status: "funding", endsAt, termsText, termsVersion: campaign.kind === "contest" ? CONTEST_TERMS_VERSION : OPEN_TERMS_VERSION, termsHash: openTermsHash(termsText),
       escrowContract: contract, escrowSalt: openSalt(projectId, campaign.id), agentAddress: agent, updatedAt: new Date() }).where(eq(s.openCampaigns.id, campaign.id)).returning();
     await db.update(s.experiments).set({ endsAt, updatedAt: new Date() }).where(eq(s.experiments.id, program.experimentId));
     if (campaign.status === "draft") await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.prepare_funding", target: campaign.id, data: { endsAt: endsAt.toISOString(), termsHash: updated.termsHash, agent } });
@@ -237,7 +242,8 @@ export async function joinOpenCampaign(db: DB, userId: string, slug: string, inp
     if (mine) { if (mine.payoutAddress === address) return mine.id; throw new Error("You've already joined this campaign with another wallet"); }
     const [wallet] = await db.select({ id: s.openParticipants.id }).from(s.openParticipants).where(and(eq(s.openParticipants.openCampaignId, c.id), eq(s.openParticipants.payoutAddress, address)));
     if (wallet) throw new Error("Someone has already joined this campaign with this wallet");
-    if (await takenSpots(db, c.id) >= row.program.slots) throw new Error("All spots in this campaign are taken");
+    if (c.kind === "contest") { if (await openParticipantCount(db, c.id) >= CONTEST_LIMITS.maxEntries) throw new Error("This contest is full"); }
+    else if (await takenSpots(db, c.id) >= row.program.slots) throw new Error("All spots in this campaign are taken");
     const campaignId = newId(), participantId = newId();
     const destination = (() => { try { return publicLink(row.website ?? ""); } catch { return `${(process.env.APP_URL || "https://celo.growtendril.xyz").replace(/\/$/, "")}/join/${c.slug}`; } })();
     await db.insert(s.campaigns).values({ id: campaignId, experimentId: row.program.experimentId, kolId: null, name: `${c.title}: ${user.name}`, channel: c.proofKind,
@@ -271,7 +277,7 @@ export async function submitOpenClaim(db: DB, userId: string, participantId: str
     }
     if (existing.status !== "rejected" || existing.decidedBy !== "auto") throw new Error("You've already sent your proof");
     if (existing.attempts >= MAX_CLAIM_TRIES) throw new Error(`You've used all ${MAX_CLAIM_TRIES} tries`);
-    await db.update(s.openClaims).set({ proofUrl, status: "checking", attempts: existing.attempts + 1, checks: [], rejectReason: null, decidedBy: null, decidedAt: null, author: null, proofTextHash: null, updatedAt: new Date() })
+    await db.update(s.openClaims).set({ proofUrl, status: "checking", attempts: existing.attempts + 1, checks: [], rejectReason: null, decidedBy: null, decidedAt: null, author: null, proofTextHash: null, proofText: null, updatedAt: new Date() })
       .where(eq(s.openClaims.id, existing.id));
     return existing.id;
   });
@@ -293,6 +299,8 @@ async function ownerClaim(db: DB, projectId: string, programId: string, claimId:
 export async function approveOpenClaim(db: DB, projectId: string, userId: string, programId: string, claimId: string) {
   const { campaign, program, claim } = await ownerClaim(db, projectId, programId, claimId);
   if (claim.status !== "needs_owner") throw new Error("This claim isn't waiting for you");
+  // Before a contest's results, approving an entry only lets it compete.
+  if (campaign.kind === "contest" && !campaign.resultsAt) return letEntryCompete(db, projectId, userId, campaign.id, claim);
   if (!["live", "ended"].includes(campaign.status) || !campaign.endsAt || reviewEndsAt(campaign.endsAt) <= new Date()) throw new Error("Rewards in this campaign can no longer be approved");
   return locked(db, `open:${campaign.id}`, async db => {
     if (await takenSpots(db, campaign.id) >= program.slots) throw new Error("All spots are taken. Object to another reward first to free a spot.");
@@ -300,6 +308,18 @@ export async function approveOpenClaim(db: DB, projectId: string, userId: string
       .where(and(eq(s.openClaims.id, claim.id), eq(s.openClaims.status, "needs_owner"))).returning({ id: s.openClaims.id });
     if (!done) throw new Error("This claim changed. Reload the page.");
     await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.approve", target: claim.id });
+  });
+}
+
+async function letEntryCompete(db: DB, projectId: string, userId: string, openCampaignId: string, claim: typeof s.openClaims.$inferSelect) {
+  const { readings = [], ...kept } = claim.judgement ?? { readings: [] };
+  return locked(db, `open:${openCampaignId}`, async db => {
+    const [open] = await db.select({ resultsAt: s.openCampaigns.resultsAt }).from(s.openCampaigns).where(eq(s.openCampaigns.id, openCampaignId));
+    if (open?.resultsAt) throw new Error("The results are already final. Reload the page.");
+    const [done] = await db.update(s.openClaims).set({ status: "entered", judgement: { ...kept, readings: kept.flag === "unscored" ? [] : readings, failures: 0, cleared: [...new Set([...(kept.cleared ?? []), kept.flag ?? "checks" as const])] }, decidedBy: userId, decidedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(s.openClaims.id, claim.id), eq(s.openClaims.status, "needs_owner"))).returning({ id: s.openClaims.id });
+    if (!done) throw new Error("This entry changed. Reload the page.");
+    await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.let_compete", target: claim.id });
   });
 }
 
@@ -388,7 +408,7 @@ export async function endOpenCampaign(db: DB, projectId: string, userId: string,
     await db.update(s.openCampaigns).set({ status: "closed", updatedAt: new Date() }).where(eq(s.openCampaigns.id, campaign.id));
     await db.update(s.experiments).set({ status: "stopped", updatedAt: new Date(), outcome: { verdict: "CLOSED", reason: "Closed before any money was set aside" } }).where(eq(s.experiments.id, program.experimentId));
   } else if (campaign.status === "live") {
-    await db.update(s.openCampaigns).set({ status: "ended", updatedAt: new Date() }).where(eq(s.openCampaigns.id, campaign.id));
+    await db.update(s.openCampaigns).set({ status: "ended", entriesClosedAt: new Date(), updatedAt: new Date() }).where(eq(s.openCampaigns.id, campaign.id));
   } else throw new Error("This campaign has already ended");
   await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.end", target: campaign.id, data: { from: campaign.status } });
 }

@@ -4,6 +4,7 @@ import * as s from "@/server/db/schema";
 import { sendEmail } from "@/server/integrations/email";
 import { fmtUsdc } from "@/lib/money";
 import { COLLECT_WINDOW_MS } from "@/lib/open-campaigns";
+import { middleReading } from "@/lib/contests";
 
 /**
  * Plain emails at the moments that matter in an open campaign. Each is sent right after the status
@@ -24,7 +25,7 @@ async function context(db: DB, claimId: string) {
   return r ?? null;
 }
 
-export type ParticipantNews = "approved" | "paid" | "objected" | "turned_down";
+export type ParticipantNews = "approved" | "paid" | "objected" | "turned_down" | "not_selected";
 
 export async function tellParticipant(db: DB, claimId: string, news: ParticipantNews) {
   try {
@@ -32,7 +33,14 @@ export async function tellParticipant(db: DB, claimId: string, news: Participant
     if (!r) return;
     const { claim, campaign: c, business } = r, amount = fmtUsdc(claim.amountMicro ?? r.base), url = `${app()}/creator/join/${c.slug}`;
     const wallet = `${r.participant.payoutAddress.slice(0, 6)}…${r.participant.payoutAddress.slice(-4)}`;
-    const m = news === "approved" && claim.claimableAt ? {
+    const contest = c.kind === "contest";
+    const m = news === "not_selected" ? {
+      subject: `Results: "${c.title}" by ${business}`,
+      text: `${hi(r.user.name)}\n\nThe results of "${c.title}" are out. ${claim.rank ? `Your entry came #${claim.rank} with ${claim.score ?? 0} out of 100, and isn't among the winners this time.` : `Your entry couldn't compete: ${claim.rejectReason ?? "it was left out"}.`}${claim.rank ? `\n\nWhat the judge said: ${middleReading(claim.judgement?.readings ?? [])?.reason ?? ""}` : ""}\n\nEvery entry's place and score is on the contest page.`,
+    } : news === "approved" && claim.claimableAt && contest ? {
+      subject: `You won ${amount} from ${business}`,
+      text: `${hi(r.user.name)}\n\nYour entry in "${c.title}" won${claim.rank ? `: #${claim.rank} with ${claim.score ?? 0} out of 100` : ""}. ${amount} is set aside for you on Celo.\n\n${business} can still object until ${day(claim.claimableAt)}. From then you can collect it yourself on the contest page (it needs a few cents of CELO for the network fee). If you don't, GrowTendril sends it to your wallet ${wallet} by ${day(new Date(claim.claimableAt.getTime() + COLLECT_WINDOW_MS))}.`,
+    } : news === "approved" && claim.claimableAt ? {
       subject: `Approved: ${amount} from ${business}`,
       text: `${hi(r.user.name)}\n\nYour proof for "${c.title}" was approved, and ${amount} is set aside for you on Celo.\n\n${business} can still object until ${day(claim.claimableAt)}. From then you can collect it yourself on the campaign page (it needs a few cents of CELO for the network fee). If you don't, we'll send it to your wallet ${wallet} by ${day(new Date(claim.claimableAt.getTime() + COLLECT_WINDOW_MS))}.`,
     } : news === "paid" ? {
@@ -66,5 +74,21 @@ export async function tellOwnerNeedsYou(db: DB, claimId: string) {
     });
   } catch (e) {
     console.warn(`[open-campaigns] email to owner failed: ${(e as Error).message}`);
+  }
+}
+
+/** The owner hears when results are out, when winners wait for their OK, and when they must choose themselves. */
+export async function tellContestOwner(db: DB, openCampaignId: string, what: "results" | "confirm" | "pick") {
+  try {
+    const [r] = await db.select({ campaign: s.openCampaigns, ownerId: s.projects.ownerId }).from(s.openCampaigns).innerJoin(s.projects, eq(s.projects.id, s.openCampaigns.projectId)).where(eq(s.openCampaigns.id, openCampaignId));
+    const [owner] = r?.ownerId ? await db.select({ id: s.users.id, email: s.users.email, name: s.users.name }).from(s.users).where(eq(s.users.id, r.ownerId)) : [];
+    if (!r || !owner) return;
+    const t = r.campaign.title;
+    const m = what === "results" ? { subject: `Results are in: "${t}"`, text: `Every entry in "${t}" has been scored and ranked. The winners' prizes are being set aside on Celo. You have 3 days to look at the winners and object to any of them before they are paid.` }
+      : what === "confirm" ? { subject: `Confirm the winners of "${t}"`, text: `Every entry in "${t}" has been scored and ranked. Automatic approval is off, so the winners wait for your OK.` }
+      : { subject: `Choose the winners of "${t}"`, text: `The AI judge couldn't finish scoring "${t}" in time. No one was ranked. Please read the entries and approve the winners yourself.` };
+    await sendEmail(db, { to: owner.email, userId: owner.id, kind: "campaign_update", subject: m.subject, text: `${hi(owner.name)}\n\n${m.text}`, action: { label: "Open the contest", url: `${app()}/app/campaigns/${r.campaign.programId}` } });
+  } catch (e) {
+    console.warn(`[contests] email to owner failed: ${(e as Error).message}`);
   }
 }

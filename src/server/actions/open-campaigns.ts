@@ -9,6 +9,7 @@ import {
   approveOpenClaim, confirmOpenAgent, confirmOpenFunding, confirmOpenObjection, confirmOpenRefund, createOpenCampaign, endOpenCampaign, joinOpenCampaign,
   openAgreementFor, openByProgram, prepareOpenFunding, rejectOpenClaim, setOpenAutoApprove, submitOpenClaim, syncOpenClaim, type FundingParams,
 } from "@/server/domain/growth/open-campaigns";
+import { passPrizeOn } from "@/server/domain/growth/contests";
 
 const refresh = () => { revalidatePath("/app/campaigns", "layout"); revalidatePath("/creator", "layout"); revalidatePath("/join", "layout"); };
 const hash = (v: unknown) => typeof v === "string" && /^0x[0-9a-fA-F]{64}$/.test(v) ? v : null;
@@ -71,6 +72,10 @@ export async function confirmOpenAgentAction(programId: string): Promise<ActionR
 }
 export async function endOpenCampaignAction(programId: string): Promise<ActionResult> {
   try { const { db, project, user } = await guard("manage_policy"); await endOpenCampaign(db, project.id, user.id, programId); refresh(); return { ok: true, message: "The campaign has stopped taking new people" }; }
+  catch (e) { return fail(e); }
+}
+export async function passPrizeOnAction(programId: string): Promise<ActionResult> {
+  try { const { db, project, user } = await guard("approve"); const next = await passPrizeOn(db, project.id, user.id, programId); refresh(); return { ok: true, message: `#${next.rank} gets the prize. It's paid after a 3-day hold.` }; }
   catch (e) { return fail(e); }
 }
 export async function confirmOpenRefundAction(programId: string, txHash: string | null): Promise<ActionResult> {

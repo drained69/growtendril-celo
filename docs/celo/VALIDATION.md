@@ -7,7 +7,7 @@ Last run: **November 30, 2026**. This page lists what has been checked, what is 
 | Check | How to run it | Result |
 |---|---|---|
 | TypeScript and production build | `npm run typecheck` · `npm run build` | Clean |
-| App tests | `npm test` | 584 passed in 53 files |
+| App tests | `npm test` | 625 passed in 54 files |
 | Contract tests | `cd contracts && forge test --no-match-contract Fork` | 72 passed, including 16 invariant tests |
 | Contract tests against real Celo USDC | `cd contracts && forge test --match-contract Fork --fork-url https://forno.celo.org` | 2 passed, one full cycle for each escrow |
 | App against the real contracts, on a private Celo fork | `npm run celo:e2e` | 22 of 22 checks passed |
@@ -38,10 +38,20 @@ Altana transactions are sent by Altana's relay. The attribution tag is in the in
 
 - **No outside user has been paid on mainnet yet.** The activity above comes from the team's own wallets. No Textile FX conversion, x402 payment or campaign payout has happened on mainnet. Those flows are tested on a private fork or against a simulated contract.
 - **Self isn't switched on in production.** The agent's passport proof and the paid research service are still to come.
+- **No contest has run on mainnet.** Judging, ranking and payouts are tested against a simulated contract. With the real language model, sample posts scored as expected (strong stories 93 to 100, ordinary posts 45 to 50, empty praise 17 to 23, spam 4, and posts written to the judge set aside), but that is a small trial.
 - **Phone wallets are untested.** Joining, signing campaign terms and funding a campaign haven't been tried from MiniPay or MetaMask mobile.
 - **Reading posts from live sites is lightly tested.** X and TikTok embeds and the Bluesky API are public endpoints that can change or limit requests.
 - **No independent human audit** of any contract. The app caps open campaigns at 50 USDC per person and 500 USDC in total for that reason.
 - **Agent Vault** is not implemented.
+
+## What the contest tests confirm
+
+[`contests.test.ts`](../../tests/contests.test.ts) runs contests from entry to payout with a scripted judge, and tries to cheat them:
+
+- Only the top entries are paid, in order, once, and never below the lowest winning score.
+- A post that was swapped, emptied of its keywords, removed or copied, or that talks to the judge, can't win by itself. A host's OK for one of these doesn't cover the others.
+- Scores stay inside the rubric whatever the model answers, a reading that quotes words the post doesn't have is thrown away, and a judge that always prefers the first post shown changes nothing.
+- A restart, two runs at once or a judge that is down never ranks or pays twice, and prizes are never stuck.
 
 ## What the fork test confirms
 

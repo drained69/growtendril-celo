@@ -35,6 +35,7 @@ External dependencies on Celo mainnet (chain 42220):
 | Open campaign owner (CampaignEscrow) | Trusted only for their campaign | Fund, approve rewards, object to a waiting reward before its hold ends, replace or remove the agent, reclaim unused money after the review window | Take back a reward once its hold has passed, change the terms, or touch another campaign |
 | Open campaign agent (GrowTendril's operator) | **Untrusted for funds.** Assume its key can be stolen | Approve rewards at the fixed amount for campaigns that currently name it, relay payouts | Approve the owner, itself or anyone the owner objected to; exceed the spots or the terms; skip the hold; approve after being removed |
 | Open campaign participant | Untrusted | Sign the terms, receive one reward per campaign, relay their own payout | Receive twice in a campaign, or change the amount or recipient |
+| AI judge (contests) | **Untrusted.** Assume it can be wrong or manipulated by a post | Give one post a score within the rubric, or prefer one of two close entries | Approve or pay anyone, see money or who wrote a post, change the number or size of prizes, or score without quoting words that are in the post |
 | Anyone | Untrusted | Relay escrow claims, cancel expired intents | Everything else |
 
 ## Key invariants
@@ -58,6 +59,7 @@ External dependencies on Celo mainnet (chain 42220):
 - Daily spend is counted at execution, using UTC days.
 - An operator compromise is bounded by each workspace's policy, and the owner stops it with the kill switch or by removing its role.
 - In open campaigns, a stolen operator key reaches at most the unspent money of live campaigns that still name it, and only through rewards that wait 72 hours. The owner recovers all of it by objecting to those rewards and calling `setAgent` with the zero address. The key never reaches a workspace contract or the owner's wallet.
+- A contest uses the same escrow: the spots are the prizes, and the agent approves only the top-ranked entries. Each prize's evidence hash covers its place, its score and the fingerprint of the whole ranking.
 - Open campaign terms people sign are plain text; their keccak-256 hash is stored in the campaign, so the terms can't change after funding.
 - x402 research is paid by the Self-verified agent key rather than the workspace, because Self identity and the x402 payer must match.
 
@@ -71,5 +73,7 @@ External dependencies on Celo mainnet (chain 42220):
 - A conversion's minimum payout is fixed when it is proposed. The app refuses to let the owner approve one that is below 85% of Textile's live rate, but approving directly on the contract skips that check.
 - An open campaign's owner must act on an unwanted reward within its 72-hour hold to object. The app checks Celo every 5 minutes and emails the owner when a campaign holds more rewards than the app approved, but it relies on the owner reading that email in time.
 - An open campaign's money can be reclaimed only 7 days after its deadline, even if the owner stops it early, so the last approved claims can finish.
+- A contest's ranking depends on a language model's judgement of text. It reads no pictures or video and, on X, about the first 280 characters. Each entry is scored three times and the middle score counts, but another model could rank close entries differently. A business with automatic approval off confirms the winners itself.
+- A contest can't tell that two accounts belong to one person beyond one entry per account, per wallet and per social account, and near-identical posts.
 - The app caps open campaigns at 50 USDC per person and 500 USDC per campaign while the contract is unaudited. The contract itself doesn't enforce those caps.
 - The contracts have had an internal review, invariant fuzzing and a partial automated audit, but no independent human audit.

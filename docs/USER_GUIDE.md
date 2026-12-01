@@ -99,18 +99,44 @@ Each test says what it should achieve, what it costs and how you'll know it work
 
 When you launch a test, its payment goes to **Approvals**. Nothing is paid until you say yes.
 
-## 9. Run a reward campaign
+## 9. Run a campaign
 
-A reward campaign pays a fixed amount to anyone with your link who does something for your business, such as posting with their personal code.
+A campaign pays people for posting about your business. Anyone with your link can join. There are two kinds:
 
-1. **Create it.** Open **Campaigns → New reward campaign**. Say what people should do, how they prove it (a post on X, Bluesky, YouTube, TikTok or any public page), any words the post must include, the reward per person, how many people and how many days. The page shows the total you'll set aside.
+| | **Pay everyone** | **Contest** |
+|---|---|---|
+| Who is paid | Each person who does it right, until the spots run out | The best posts. You choose how many win |
+| Who decides | Fixed checks: their code, your words, on time | An AI judge scores every post after entries close |
+| Good for | Getting many people to do one simple thing | Getting a few really good posts |
+
+**For both kinds**
+
+1. **Create it.** Open **Campaigns → New campaign** and choose who gets paid. The page shows the total you'll set aside.
 2. **Set the money aside.** Your wallet asks twice: once to allow the exact amount, once to set it aside. Before anything is sent, the page checks that it's talking to the reviewed campaign contract. The money sits in that contract, not with GrowTendril, and can only go to approved people or back to you.
 3. **Share the link.** People who join sign your terms with their payout wallet (free, no money moves) and get a personal code for their post.
-4. **Claims are checked,** usually within a minute: the person signed, it's on time, a spot is left, nobody sent the same link, and the post shows their code and your required words. A post missing something is sent back to fix. Anything unclear waits for you under **Needs you**. With **Automatic approval** on, claims that pass every check are approved for you.
-5. **Every approved reward waits 3 days.** During that time you can **Object** from your wallet, and the money goes back into the campaign. After the hold, the person has a day to collect it themselves; if they don't, GrowTendril sends it.
-6. **Take back unused money** 7 days after the campaign ends. You can stop taking new people earlier, and approved rewards still finish.
+4. **Every approved reward or prize waits 3 days.** During that time you can **Object** from your wallet, and the money goes back into the campaign. After the hold, the person has a day to collect it themselves; if they don't, GrowTendril sends it.
+5. **Take back unused money** 7 days after the end date.
 
-**Remove GrowTendril's permission** on the campaign page stops it approving any more rewards there. If Celo ever shows a reward GrowTendril didn't approve, you get an email while there's still time to object. For now, a campaign can pay at most 50 USDC per person and 500 USDC in total.
+**Pay everyone.** Claims are checked, usually within a minute: the person signed, it's on time, a spot is left, nobody sent the same link, and the post shows their code and your required words. A post missing something is sent back to fix. Anything unclear waits for you under **Needs you**. With **Automatic approval** on, claims that pass every check are approved for you.
+
+**Contest.** You also choose:
+
+- **What makes a great post**, in your own words. The judge scores on it, and people see it before they enter.
+- **Keywords** every post must include, up to five. Add `#ad` so readers know the post can win money.
+- **How many winners**, the same prize for each, and the **lowest score that can win**.
+
+Then it runs like this:
+
+1. **Entering.** GrowTendril checks the code and keywords right away, so people can fix anything missing. Nothing is scored yet, so nobody can tune a post to the judge.
+2. **Closing.** Entries close on the end date, or when you click **Close entries and judge now**. Each post is opened again. One that was removed, or lost its code or keywords, can't win.
+3. **Judging.** An AI judge scores each post out of 100: does what was asked (40), quality (35) and genuine (25). It reads only the words, without the writer's name, followers or likes. Each post is read three times and the middle score counts. It doesn't see pictures or video, and on X it reads about the first 280 characters.
+4. **Doubtful entries wait for you.** Copies of another entry, and posts written to sway the judge, are set aside. You have 24 hours to **Let it compete** or **Turn down**.
+5. **Results.** Every entry gets a place and a score, best first. If posts within 5 points of the last prize could go either way, the judge compares them two at a time, in both orders. Everyone can see every entry's score and the reason for it.
+6. **Prizes.** The top entries' prizes are set aside by themselves, or wait for your OK if automatic approval is off. If you object to a winner, **Give the free prize to** the next in line.
+
+The AI only gives scores. It can't move money, add a winner or change a prize. If it can't finish within 2 days of closing, you choose the winners yourself.
+
+**Remove GrowTendril's permission** on the campaign page stops it approving any more rewards there. If Celo ever shows a reward GrowTendril didn't approve, you get an email while there's still time to object. For now, a campaign can pay at most 50 USDC per person and 500 USDC in total, and a contest takes up to 200 entries and 50 winners.
 
 **Invite-only creator campaigns** are for creators you pick yourself. Open **Campaigns → Invite-only creator campaigns**, create one, and send each creator their private link. They accept the terms and give a payout address, you verify them, they post, you review the post, and the payment waits for your approval.
 
@@ -151,7 +177,8 @@ Invite teammates in **Team**, as admin, member or viewer. In **Integrations** yo
 | Add credit | **Billing** |
 | Find customers now | **Scan for customers** (top bar) |
 | Scan on a schedule | **Autopilot** (top bar) |
-| Pay people who post about me | **Campaigns → New reward campaign** |
+| Pay people who post about me | **Campaigns → New campaign** |
+| Pay only the best posts | **Campaigns → New campaign → Contest** |
 | Start a small paid test | **Tests → Start a test** |
 | Approve or reject a payment | **Approvals** |
 | Add money to pay people | **Payout account → Add money** |

@@ -33,13 +33,13 @@ A business can also run an **open reward campaign**: it sets a fixed reward asid
 | Local-currency payout with an enforced minimum | [`executeCorridor`](contracts/src/protocol/GrowthWorkspace.sol#L336) · [`validateCorridorQuote`](src/server/integrations/celo/textile.ts#L47) · [`viaWorkspace`](src/server/domain/agent/corridor-payout.ts#L131) |
 | Owner exit, even while frozen | [`withdraw`](contracts/src/protocol/GrowthWorkspace.sol#L355) |
 | Tamper-evident record of results | [`commitCheckpoint`](contracts/src/protocol/GrowthLedger.sol#L38) · [`verifyRecord`](contracts/src/protocol/GrowthLedger.sol#L64) |
-| Server checks before the owner signs | [`ensureVaultIntent`](src/server/integrations/celo/protocol.ts#L124) · [`vaultTermsProblem`](src/server/integrations/celo/protocol.ts#L168) |
+| Server checks before the owner signs | [`ensureVaultIntent`](src/server/integrations/celo/protocol.ts#L132) · [`vaultTermsProblem`](src/server/integrations/celo/protocol.ts#L177) |
 | Self-gated paid research | [`selfIdentityGate`](services/signals-api/identity.ts#L21) |
 | Attribution tag on every agent transaction | [`attributionSuffix`](src/server/integrations/celo/client.ts#L8) |
 | ERC-8004 registration | [`celo-register.ts`](scripts/celo-register.ts#L24) |
 | Owner wallet actions in the app | [`workspace-contract.tsx`](src/components/features/wallet/workspace-contract.tsx#L31) |
 | Open campaigns: agent approval, 3-day objection, owner exit | [`queueReward`](contracts/src/CampaignEscrow.sol#L106) · [`object`](contracts/src/CampaignEscrow.sol#L124) · [`setAgent`](contracts/src/CampaignEscrow.sol#L96) · [`refundUnused`](contracts/src/CampaignEscrow.sol#L147) |
-| Open campaigns: checks before money moves | [`checkCampaignContract`](src/components/features/campaigns/open-chain.tsx#L19) (browser) · [`confirmOpenFunding`](src/server/domain/growth/open-campaigns.ts#L166) · [`decideClaim`](src/server/domain/growth/open-claim-check.ts#L32) · [`openEscrowTick`](src/server/jobs/open-campaigns.ts#L41) |
+| Open campaigns: checks before money moves | [`checkCampaignContract`](src/components/features/campaigns/open-chain.tsx#L20) (browser) · [`confirmOpenFunding`](src/server/domain/growth/open-campaigns.ts#L171) · [`decideClaim`](src/server/domain/growth/open-claim-check.ts#L33) · [`openEscrowTick`](src/server/jobs/open-campaigns.ts#L41) |
 
 **How to check it**
 
@@ -94,6 +94,7 @@ The agent is treated as an untrusted operator. Its key could be stolen, its mode
 | **Demand discovery** | Searches public sources (X, Bluesky, Reddit, YouTube, RSS, Hacker News and GitHub) for buying intent, then scores prospective customers and creators. |
 | **Growth plans** | Turns a goal and a monthly budget into small tests, each with a clear measure of success. |
 | **Open reward campaigns** | A fixed reward for anyone with the link who does a task, such as posting with their personal code. The money is set aside in CampaignEscrow first; GrowTendril checks each claim, and the owner can object to any reward for 3 days before it's paid. |
+| **Contests** | The same open campaign, but the best posts win. After entries close, an AI judge scores every post against a published rubric, close calls are compared head to head, and the top entries win. The AI only gives scores: who wins follows fixed rules, and the contract limits what can be paid. |
 | **Invite-only creator campaigns** | Prefunded creator rewards held in an escrow contract, with a review window, a refund hold and a dispute path. |
 | **Owner approvals** | Payments to people wait in **Approvals**. The owner checks the amount and recipient, then signs with their own wallet. |
 | **Stablecoin payouts** | Pays in USDC or USD₮ on Celo, or in the recipient's local currency (cNGN, IDRX, wARS, wBRL, wMXN or wCOP) through Textile FX. |
@@ -435,6 +436,7 @@ The full trust model, invariants and known limits are in [the protocol notes](do
 | **Paid research (buyer)** | Agent fetches the 402 quote → policy check → signs the exact USDC amount → seller settles on Celo → app records the settlement transaction |
 | **Paid research (seller)** | Caller signs with Self → identity check → x402 payment → research response; failed responses aren't charged |
 | **Open reward campaign** | Business sets the money aside in CampaignEscrow → person joins and signs the terms with their payout wallet → does the task and sends the link → GrowTendril checks it and its agent approves the reward → 72-hour hold, during which the owner can object → the person collects it from their own wallet, or the agent sends it a day later |
+| **Contest** | Business sets the prizes aside in CampaignEscrow → people sign the terms, post and enter → entries close → each post is read again and scored three times, without the writer's name → fixed rules rank every entry → the agent approves the top ones, each carrying the ranking's fingerprint → 72-hour hold, during which the owner can object → the winner collects, or the agent sends it a day later |
 | **Creator rewards (invite-only)** | Business funds a campaign in escrow → creators deliver → business queues rewards → 72-hour hold, with a dispute path → anyone relays the claim to the creator |
 | **Service credit** | The customer sends USDC to the billing address → the app matches the `Transfer` log to an invoice → credit is added. Native CELO never pays an invoice. |
 
@@ -491,7 +493,7 @@ If a payment's result can't be confirmed (for example, a seller or relay stops r
 | [Textile FX API](https://app.textilecredit.com) | Price previews and firm quotes for local-currency conversions |
 | [Self](https://docs.self.xyz/docs/agent-id/overview/) | Human-backed agent identity, proven with a passport |
 | [Altana](https://altana.network) | Passkey smart wallets and the transaction relay |
-| [Google Gemini](https://ai.google.dev) | Default language model for planning and writing, with a fallback list of models |
+| [Google Gemini](https://ai.google.dev) | Default language model for planning, writing and scoring contest entries, with a fallback list of models |
 | [Anthropic Claude](https://www.anthropic.com/api) | Alternative language model, through `@anthropic-ai/sdk` |
 | [Resend](https://resend.com) | Verification codes, invites, billing notices and alerts by email |
 | [Google OAuth](https://developers.google.com/identity) | "Continue with Google" sign-in |
@@ -637,7 +639,7 @@ None of these send a real transaction. `celo:e2e` and `--rehearse` need `anvil` 
 
 | Suite | Coverage |
 |---|---|
-| Application tests | 584 tests in 53 files: payments, policy, receipts, monthly budgets, open campaigns, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
+| Application tests | 625 tests in 54 files: payments, policy, receipts, monthly budgets, open campaigns, contests, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
 | Contract tests | 72 Foundry tests, including 16 invariant tests |
 | Invariant fuzzing | 16 safety rules with the agent's key treated as stolen: 11 for the workspace, ledger and creator escrow, each also checked across 512,000 random actions, and 5 for CampaignEscrow |
 | Forked-USDC tests | Both escrows against the real Celo USDC contract |
@@ -667,6 +669,7 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 - **The agent key is treated as stealable.** Even with it, an attacker can't withdraw, change limits or roles, approve payments, or pay a person without the owner's approval.
 - **The owner is always in control.** From the **Payout account** page they can pause all payments, remove the agent and withdraw everything not reserved for an open payment. In an open campaign they can object to any reward during its 3-day hold, remove GrowTendril's permission and take back unused money.
 - **The browser checks the contract before money moves.** Before funding an open campaign, the page checks that the address holds the reviewed CampaignEscrow code with Celo USDC and a 72-hour hold.
+- **The AI judge can't move money.** It sees one post's words at a time, as data, and returns scores with a quote that must really be in the post. Winners follow from the scores by fixed rules, the number and size of prizes are fixed in the contract, and every winner waits the 3-day hold. Posts that talk to the judge are set aside for a person.
 - **Settled means settled.** A payment counts only after the exact token transfer appears on Celo. An unknown outcome is held for review, never retried blindly.
 - **Secrets stay on the server.** Stored credentials and session keys are encrypted with AES-256-GCM. Keys are never sent to the browser or to a language model.
 - **Hardened web surface.** A content security policy, HSTS, safe outbound HTTP for user-supplied URLs, and HMAC-signed conversion events with replay protection.
@@ -715,6 +718,7 @@ The repository's first commit is from November 24, 2026. **Since** links to the 
 | **Deployment tooling:** resumable, tagged, read back from chain and source-verified | [`celo-deploy.ts`](scripts/celo-deploy.ts) · [`celo-doctor.ts`](scripts/celo-doctor.ts) | [`7118644`](https://github.com/drained69/growtendril-celo/commit/7118644) |
 | **Monthly budget:** one number the owner sets, from which every onchain limit follows | [`budget.ts`](src/lib/budget.ts) · [`monthly-budget.ts`](src/server/domain/growth/monthly-budget.ts) | [`9a9faca`](https://github.com/drained69/growtendril-celo/commit/9a9faca) |
 | **Open reward campaigns:** a new escrow contract, join pages, claim checks and payouts | [`CampaignEscrow`](contracts/src/CampaignEscrow.sol) · [`open-campaigns.ts`](src/server/domain/growth/open-campaigns.ts) · [`open-claim-check.ts`](src/server/domain/growth/open-claim-check.ts) | [`784b5f8`](https://github.com/drained69/growtendril-celo/commit/784b5f8), [`2982452`](https://github.com/drained69/growtendril-celo/commit/2982452) |
+| **AI-judged contests:** every post scored and ranked against a published rubric, the best paid from the same escrow | [`contest-judge.ts`](src/server/domain/growth/contest-judge.ts) · [`contests.ts`](src/server/domain/growth/contests.ts) · [rules](src/lib/contests.ts) | December 1, 2026 |
 
 **What came before.** GrowTendril's growth engine existed before this event and was brought in on November 22, 2026: the web app and its database, research sources, scoring, the approval and payment records, billing, invite-only creator campaigns with `OutcomeRewardsEscrow`, the x402 payment code, the research API server and the shared toolkit. Those parts were adapted to Celo and aren't counted in the table.
 

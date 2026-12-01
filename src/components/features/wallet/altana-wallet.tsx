@@ -10,6 +10,7 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/ui/submit";
 import { CopyButton } from "@/components/ui/copy";
+import { fmtUsdc } from "@/lib/money";
 import { activateAltanaSessionAction, confirmAltanaRevokeAction, prepareAltanaSessionAction, recordPasskeyWithdrawalAction, saveAltanaWalletAction } from "@/server/actions/celo-rails";
 import { altana, ownerFor } from "@/lib/altana-owner";
 import { passkeySendOutcome, relayFailureIsFinal } from "@/lib/payment-attempt";
@@ -20,27 +21,24 @@ const TOKENS = [["cNGN", "Naira"], ["IDRX", "Rupiah"], ["wBRL", "Real"], ["wARS"
 /** Where the owner can take money out of the passkey wallet, and what's needed to do it. */
 export interface AltanaTakeOut { canWithdraw: boolean; balanceMicro: number | null; celoWei: string | null; usdc: string; attributionCode: string | null }
 
-/** 4 and 4 characters, with an ellipsis between, matches how we show addresses elsewhere in the app. */
-const shortenAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-/** 6 digits is more precision than a passkey wallet ever needs to show (it holds USDC and a little CELO for fees). */
+/** A tiny balance must not read as zero: it can still pay a fee. */
 const formatCelo = (wei: string) => {
-  const full = formatEther(BigInt(wei));
-  const [whole, rest = ""] = full.split(".");
-  return rest ? `${whole}.${rest.slice(0, 6).replace(/0+$/, "") || "0"}` : whole;
+  const celo = Number(formatEther(BigInt(wei)));
+  return celo > 0 && celo < 0.0001 ? "under 0.0001" : celo.toLocaleString("en-US", { maximumFractionDigits: 4 });
 };
 
-/** Address and balances at the top of the passkey wallet card so the owner sees at a glance where to send money and how much is in it. */
+/** Where to send money, and what the wallet holds. A dash means Celo couldn't be read, not zero. */
 function WalletHeader({ address, takeOut }: { address: string; takeOut?: AltanaTakeOut }) {
   return <div className="space-y-2 rounded-xl border border-line bg-surface-2/40 p-3">
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0">
         <div className="text-[11.5px] text-ink-3">Wallet address on Celo</div>
-        <div className="num text-[12px] text-ink-2" title={address}><span className="hidden sm:inline">{address}</span><span className="sm:hidden">{shortenAddress(address)}</span></div>
+        <div className="num break-all text-[12px] text-ink-2">{address}</div>
       </div>
-      <CopyButton value={address} label="Copy" />
+      <CopyButton value={address} label="Copy" className="shrink-0" />
     </div>
     {takeOut && <dl className="grid grid-cols-2 gap-2 text-[12px]">
-      <div><dt className="text-[11.5px] text-ink-3">USDC in wallet</dt><dd className="num font-medium">{takeOut.balanceMicro == null ? "—" : formatUnits(BigInt(takeOut.balanceMicro), 6)}</dd></div>
+      <div><dt className="text-[11.5px] text-ink-3">USDC in wallet</dt><dd className="num font-medium">{fmtUsdc(takeOut.balanceMicro, { unit: false })}</dd></div>
       <div><dt className="text-[11.5px] text-ink-3">CELO for fees</dt><dd className="num font-medium">{takeOut.celoWei == null ? "—" : formatCelo(takeOut.celoWei)}</dd></div>
     </dl>}
   </div>;

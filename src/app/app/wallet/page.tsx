@@ -37,7 +37,11 @@ export default async function WalletPage() {
     db.select().from(s.policies).where(eq(s.policies.projectId, project.id)),
     activeMission(db, project.id), exceptionsFor(db, {projectId: project.id, scope: "wallet", limit: 30}),
   ]);
-  const balances = await walletBalances(wallet);
+  // Read together: Celo's public RPC can be slow, and this page shouldn't wait for it twice.
+  const [balances, celoWei] = await Promise.all([
+    walletBalances(wallet),
+    wallet?.provider === "altana" && wallet.address ? celoNativeWeiBalance(wallet.address) : null,
+  ]);
   const live = walletIsLive(wallet);
   const owner = can(role, "manage_workspace");
   // A workspace contract withdraws from its own panel, signed by the owner's wallet.
@@ -55,8 +59,6 @@ export default async function WalletPage() {
   const showServerWallet = (!!wallet?.address && !contract && wallet.provider !== "altana") || (!wallet && !protocol && operatorWorkspace);
   const month = mission ? await monthUsage(db, mission) : null;
   const otherOption = !wallet && !!protocol;
-  // Native CELO pays the relay fee. We show it next to the USDC balance so the owner can see at a glance whether the wallet has enough for a payment.
-  const celoWei = wallet?.provider === "altana" && wallet.address ? await celoNativeWeiBalance(wallet.address) : null;
   const altanaCard = <AltanaWallet address={wallet?.address ?? null} canManage={manage} workspaceName={project.name} takeOut={wallet?.provider === "altana" ? {canWithdraw: owner, balanceMicro: balances.walletMicro == null ? null : Number(balances.walletMicro), celoWei: celoWei == null ? null : celoWei.toString(), usdc: CELO.usdc, attributionCode: process.env.CELO_ATTRIBUTION_CODE ?? null} : undefined} session={session ? {id: session.id, publicKey: session.publicKey, capUsd: fmtUsdc(session.capMicro), period: session.period, expiresAt: session.expiresAt.toISOString(), grantTxHash: session.grantTxHash, revokeTxHash: session.revokeTxHash} : null} />;
   return <div className="space-y-4">
     <PageHeader title="Payout account" description="The money that pays people, such as creators. It stays in an account only you control, and we ask you before paying any person."

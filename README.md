@@ -687,7 +687,7 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 | **Workspace contracts** | The first one was created on November 25, 2026 ([`0x5f90…ec0c`](https://celoscan.io/address/0x5f904e5647211c854dc48fd4fa5716faa048ec0c)), and a second on November 29 ([transaction](https://celoscan.io/tx/0xcdaa8c36bbca9281fa639e857521d602c7b9661aab46c954945942afbb80b392)) |
 | **Ledger** | The agent saved its first record of a scan, 58 items, on November 30, 2026 ([transaction](https://celoscan.io/tx/0x306fa63a91cd29bf42d2fbab14732eb95c0018fe3e2b5109d84fed79729092cb)), and what it learned from it ([transaction](https://celoscan.io/tx/0xe42a653e4de1c4e86af6aed33282a17aa70e5fed0228c298e277354a5ff0657b)) |
 | **Open reward campaign** | The first one was funded with 1 USDC on November 30, 2026 ([transaction](https://celoscan.io/tx/0x49d190acd83e90103558de75b90d565da480ef8c31e1c0dfcaf76f87ce661095)). Nobody has been paid from it yet |
-| **Altana wallet** | A passkey wallet [gave the agent a limited key](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) and [sent 2 USDC](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d) on November 26, 2026. The limited key signed that payment |
+| **Altana wallet** | A passkey wallet [gave the agent a limited key](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) and [sent 2 USDC](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d) on November 26, 2026. The limited key signed that payment. It was a test between the team's own wallets: the recipient, [`0x8C6e…F54F`](https://celoscan.io/address/0x8C6eE34413f0c7D472Ab157fbED84De1234EF54F), is the wallet that later funded the campaign above |
 | **Not yet on mainnet** | A Textile FX conversion, Self verification, an x402 payment, a campaign reward paid out, and a payment to someone outside the team. The activity above comes from the team's own wallets |
 | **Agent Vault** | Not implemented |
 
@@ -722,7 +722,7 @@ The repository's first commit is from November 24, 2026. **Since** links to the 
 
 | Track | What GrowTendril does | Where it stands |
 |---|---|---|
-| **Altana Agent Wallets** | The owner's passkey wallet gives the agent a key with a spending cap, an allowlist of functions and an end date, and can take it back at any time | Live on mainnet: a wallet gave the agent its key and sent a payment on November 26 |
+| **Altana Agent Wallets** | The owner's passkey wallet gives the agent a key with a spending cap, an allowlist of functions and an end date, and can take it back at any time | Live on mainnet: a wallet gave the agent its key and sent a test payment to the team's own wallet on November 26 |
 | **Stablecoin Corridors (Textile FX)** | Pays creators in cNGN, IDRX, wARS, wBRL, wMXN or wCOP. The workspace contract converts and delivers in one transaction | Built and tested on a fork. First mainnet conversion still to come |
 | **Self Agent ID** | The agent proves a verified human stands behind it when it buys research, and the research API serves only agents that can prove the same | Built and tested. Passport proof and mainnet service still to come |
 

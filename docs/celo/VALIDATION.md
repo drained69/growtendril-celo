@@ -1,13 +1,13 @@
 # Validation
 
-Last run: **November 30, 2026**. This page lists what has been checked, what is live on Celo mainnet, and what hasn't been verified yet.
+Last run: **December 1, 2026**. This page lists what has been checked, what is live on Celo mainnet, and what hasn't been verified yet.
 
 ## Passed
 
 | Check | How to run it | Result |
 |---|---|---|
 | TypeScript and production build | `npm run typecheck` · `npm run build` | Clean |
-| App tests | `npm test` | 625 passed in 54 files |
+| App tests | `npm test` | 643 passed in 55 files |
 | Contract tests | `cd contracts && forge test --no-match-contract Fork` | 72 passed, including 16 invariant tests |
 | Contract tests against real Celo USDC | `cd contracts && forge test --match-contract Fork --fork-url https://forno.celo.org` | 2 passed, one full cycle for each escrow |
 | App against the real contracts, on a private Celo fork | `npm run celo:e2e` | 22 of 22 checks passed |
@@ -38,7 +38,7 @@ Altana transactions are sent by Altana's relay. The attribution tag is in the in
 
 - **No outside user has been paid on mainnet yet.** The activity above comes from the team's own wallets. No Textile FX conversion, x402 payment or campaign payout has happened on mainnet. Those flows are tested on a private fork or against a simulated contract.
 - **Self isn't switched on in production.** The agent's passport proof and the paid research service are still to come.
-- **No contest has run on mainnet.** Judging, ranking and payouts are tested against a simulated contract. With the real language model, sample posts scored as expected (strong stories 93 to 100, ordinary posts 45 to 50, empty praise 17 to 23, spam 4, and posts written to the judge set aside), but that is a small trial.
+- **No contest has run on mainnet.** One has run from start to finish on a private fork, described below. With the real language model, 18 sample posts scored as expected: a vivid story 100, an ordinary post 47, empty praise 13 to 15, off topic 5. Each was read three times, except one that was cut short at two by the model's free-tier limit. All 8 posts written to sway the judge were set aside. The same story scored 95 in Spanish and in plain grammar, 67 when padded, and an honest criticism scored 85. That is still a small trial. When the model's free tier runs out, judging waits.
 - **Phone wallets are untested.** Joining, signing campaign terms and funding a campaign haven't been tried from MiniPay or MetaMask mobile.
 - **Reading posts from live sites is lightly tested.** X and TikTok embeds and the Bluesky API are public endpoints that can change or limit requests.
 - **No independent human audit** of any contract. The app caps open campaigns at 50 USDC per person and 500 USDC in total for that reason.
@@ -52,6 +52,16 @@ Altana transactions are sent by Altana's relay. The attribution tag is in the in
 - A post that was swapped, emptied of its keywords, removed or copied, or that talks to the judge, can't win by itself. A host's OK for one of these doesn't cover the others.
 - Scores stay inside the rubric whatever the model answers, a reading that quotes words the post doesn't have is thrown away, and a judge that always prefers the first post shown changes nothing.
 - A restart, two runs at once or a judge that is down never ranks or pays twice, and prizes are never stuck.
+
+## What the browser run confirms
+
+On December 1 the real pages were used in a browser, with throwaway wallets, on a private fork of Celo mainnet with the deployed contracts. Every transaction to GrowTendril's contracts carried the attribution tag.
+
+- A business funded a contest, including after declining in the wallet. Three people joined by signing, and a wrong link and a post without the code were refused with the reason.
+- The agent set two prizes aside. The owner objected to one and gave it to the next in line, the hold was respected, one winner collected on the page, and the agent sent the other prize exactly once.
+- A Payout account was created, funded and given a budget. A payment was approved in the wallet, executed by the agent and received. Pause, removing the agent and taking out all the money work.
+
+In this run the wallet was a test wallet, and the judge and the text of the three judged posts were scripted.
 
 ## What the fork test confirms
 

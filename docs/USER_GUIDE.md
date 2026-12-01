@@ -128,9 +128,9 @@ A campaign pays people for posting about your business. Anyone with your link ca
 Then it runs like this:
 
 1. **Entering.** GrowTendril checks the code and keywords right away, so people can fix anything missing. Nothing is scored yet, so nobody can tune a post to the judge.
-2. **Closing.** Entries close on the end date, or when you click **Close entries and judge now**. Each post is opened again. One that was removed, or lost its code or keywords, can't win.
+2. **Closing.** Entries close on the end date, or when you click **Close entries and judge now**. Each post is opened again. One that was removed, or lost its code or keywords, can't win by itself.
 3. **Judging.** An AI judge scores each post out of 100: does what was asked (40), quality (35) and genuine (25). It reads only the words, without the writer's name, followers or likes. Each post is read three times and the middle score counts. It doesn't see pictures or video, and on X it reads about the first 280 characters.
-4. **Doubtful entries wait for you.** Copies of another entry, and posts written to sway the judge, are set aside. You have 24 hours to **Let it compete** or **Turn down**.
+4. **Doubtful entries wait for you.** Copies of another entry, posts written to sway the judge, and pages where we can no longer find the code or a keyword are set aside. You have 24 hours from closing, or from when the entry was set aside if that is later, to **Let it compete** or **Turn down**. Undecided entries are left out, and results are never held open longer than 5 days.
 5. **Results.** Every entry gets a place and a score, best first. If posts within 5 points of the last prize could go either way, the judge compares them two at a time, in both orders. Everyone can see every entry's score and the reason for it.
 6. **Prizes.** The top entries' prizes are set aside by themselves, or wait for your OK if automatic approval is off. If you object to a winner, **Give the free prize to** the next in line.
 

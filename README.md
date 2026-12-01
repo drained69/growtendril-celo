@@ -39,7 +39,7 @@ A business can also run an **open reward campaign**: it sets a fixed reward asid
 | ERC-8004 registration | [`celo-register.ts`](scripts/celo-register.ts#L24) |
 | Owner wallet actions in the app | [`workspace-contract.tsx`](src/components/features/wallet/workspace-contract.tsx#L31) |
 | Open campaigns: agent approval, 3-day objection, owner exit | [`queueReward`](contracts/src/CampaignEscrow.sol#L106) · [`object`](contracts/src/CampaignEscrow.sol#L124) · [`setAgent`](contracts/src/CampaignEscrow.sol#L96) · [`refundUnused`](contracts/src/CampaignEscrow.sol#L147) |
-| Open campaigns: checks before money moves | [`checkCampaignContract`](src/components/features/campaigns/open-chain.tsx#L20) (browser) · [`confirmOpenFunding`](src/server/domain/growth/open-campaigns.ts#L171) · [`decideClaim`](src/server/domain/growth/open-claim-check.ts#L33) · [`openEscrowTick`](src/server/jobs/open-campaigns.ts#L41) |
+| Open campaigns: checks before money moves | [`checkCampaignContract`](src/components/features/campaigns/open-chain.tsx#L20) (browser) · [`confirmOpenFunding`](src/server/domain/growth/open-campaigns.ts#L176) · [`decideClaim`](src/server/domain/growth/open-claim-check.ts#L33) · [`openEscrowTick`](src/server/jobs/open-campaigns.ts#L41) |
 
 **How to check it**
 
@@ -639,7 +639,7 @@ None of these send a real transaction. `celo:e2e` and `--rehearse` need `anvil` 
 
 | Suite | Coverage |
 |---|---|
-| Application tests | 625 tests in 54 files: payments, policy, receipts, monthly budgets, open campaigns, contests, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
+| Application tests | 643 tests in 55 files: payments, policy, receipts, monthly budgets, open campaigns, contests, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
 | Contract tests | 72 Foundry tests, including 16 invariant tests |
 | Invariant fuzzing | 16 safety rules with the agent's key treated as stolen: 11 for the workspace, ledger and creator escrow, each also checked across 512,000 random actions, and 5 for CampaignEscrow |
 | Forked-USDC tests | Both escrows against the real Celo USDC contract |

@@ -6,12 +6,12 @@
  */
 import { keccak256, toHex, type Hex } from "viem";
 
-export const CONTEST_TERMS_VERSION = "contest-1";
+export const CONTEST_TERMS_VERSION = "contest-2";
 /** Independent readings of each entry. The middle one counts, so one odd reading can't decide. */
 export const CONTEST_READINGS = 3;
-export const CONTEST_LIMITS = { maxWinners: 50, maxEntries: 200, maxKeywords: 5, maxTextChars: 6000 } as const;
+export const CONTEST_LIMITS = { maxWinners: 50, maxEntries: 200, maxJoins: 1000, maxKeywords: 5, maxTextChars: 6000 } as const;
 export const DEFAULT_MIN_SCORE = 50;
-/** After entries close, the business has this long to decide entries that need it before they are left out. */
+/** The business has this long to decide a doubtful entry, counted from closing or from when it was set aside, whichever is later. */
 export const CONTEST_GRACE_MS = 24 * 3_600_000;
 /** If the AI judge can't finish this long after closing, the business picks the winners itself. */
 export const CONTEST_JUDGE_LIMIT_MS = 48 * 3_600_000;
@@ -37,7 +37,7 @@ export interface Judgement {
   /** What the business looked at and allowed. Allowing one thing never waives the others. */
   cleared?: (Flag | "checks")[];
 }
-export type Flag = "talks_to_judge" | "copy" | "unreadable" | "unscored";
+export type Flag = "talks_to_judge" | "copy" | "unreadable" | "unscored" | "changed";
 
 export const readingTotal = (r: Pick<Reading, RubricKey>) => r.brief + r.quality + r.genuine;
 /** The middle reading by total. With an even number, the lower of the two middle ones. */
@@ -165,7 +165,13 @@ export const FLAG_LABEL: Record<Flag, string> = {
   copy: "Nearly the same words as an earlier entry",
   unreadable: "We couldn't open the post after entries closed",
   unscored: "The AI judge couldn't score it",
+  changed: "When entries closed, we couldn't find the code or a keyword any more",
 };
+/** However long deciding takes, results are final this long after closing. */
+export const CONTEST_FINAL_MS = 5 * 24 * 3_600_000;
+
+/** What the judge says is shown to everyone, so it can't carry a link or a name from a post. */
+export const cleanReason = (s: string) => s.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|xyz|co|app|dev|ly|me|gg|info|shop|site|online|link)\b(?:\/\S*)?/gi, "").replace(/(^|\s)@[\w.-]+/g, "$1someone").replace(/\s+/g, " ").trim().slice(0, 400);
 
 /** "the best post wins 10.00 USDC" · "the 3 best posts win 10.00 USDC each" */
 export const winnersPhrase = (winners: number, prize: string) => winners === 1 ? `the best post wins ${prize}` : `the ${winners} best posts win ${prize} each`;

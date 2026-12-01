@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { authorFromUrl, htmlToText, proofReader } from "@/server/domain/growth/open-proof";
+import { authorFromUrl, htmlToText, pageBody, proofReader } from "@/server/domain/growth/open-proof";
 import type { PublicTextResponse } from "@/server/security/public-http";
 
 const res = (text: string, contentType = "application/json", status = 200): PublicTextResponse => ({ url: "", status, ok: status < 400, contentType, text, headers: {} });
@@ -49,5 +49,31 @@ describe("proof reader", () => {
     const gone = fetcher({ "https://example.test/": res("Not found", "text/html", 404) });
     expect(await proofReader(gone.fetch)("https://example.test/review", "link")).toMatchObject({ ok: false });
     expect(await proofReader(fetcher({}).fetch)("https://x.com/alice/status/1", "x")).toMatchObject({ ok: false, author: "x:alice" });
+  });
+});
+
+describe("what a judge gets to read", () => {
+  it("reads only the post on X, not the writer's name, and doesn't trust a miss when X cut or shortened it", async () => {
+    const html = (inner: string) => JSON.stringify({ author_url: "https://x.com/alice", html: `<blockquote><p lang="en">${inner}</p>&mdash; Fresh Bread (@alice) <a href="https://x.com/a">May 1</a></blockquote>` });
+    const plain = await proofReader(fetcher({ "https://publish.twitter.com/oembed": res(html("Crunchy crust")) }).fetch)("https://x.com/alice/status/1", "x");
+    expect(plain).toMatchObject({ ok: true, exact: true, body: "Crunchy crust" });
+    const linked = await proofReader(fetcher({ "https://publish.twitter.com/oembed": res(html(`Crunchy <a href="https://t.co/abc">https://t.co/abc</a>`)) }).fetch)("https://x.com/alice/status/1", "x");
+    expect(linked).toMatchObject({ ok: true, exact: false });
+  });
+  it("reads a video's title, channel and description, without YouTube's menus", async () => {
+    const page = `<html><body><nav>Home Shorts</nav><footer>About Press Copyright</footer><script>var x={"shortDescription":"We baked it at dawn.\\nGT-ABCDEF #ad"}</script></body></html>`;
+    const r = await proofReader(fetcher({ "https://www.youtube.com/oembed": res(JSON.stringify({ title: "Dawn bake", author_url: "https://www.youtube.com/@LenaBakes" })), "https://www.youtube.com/watch": res(page, "text/html") }).fetch)("https://www.youtube.com/watch?v=1", "youtube");
+    expect(r).toMatchObject({ ok: true, exact: false, author: "youtube:lenabakes", body: "Dawn bake\nWe baked it at dawn.\nGT-ABCDEF #ad" });
+    const noAbout = await proofReader(fetcher({ "https://www.youtube.com/watch": res(page, "text/html") }).fetch)("https://www.youtube.com/watch?v=1", "youtube");
+    expect(noAbout).toMatchObject({ ok: true, author: null, body: "We baked it at dawn.\nGT-ABCDEF #ad" });
+  });
+  it("reads the article on a page, without menus, forms and footers", () => {
+    const words = "My grandmother sliced the warm loaf while the rain hit the kitchen window and nobody said a word for a while.";
+    const page = `<html><head><title>T</title></head><body><header>Menu Shop Login</header><nav>Home</nav><main><article><h1>Sunday</h1><p>${words}</p></article></main><aside>Related posts</aside><form>Subscribe</form><footer>Cookies Privacy</footer></body></html>`;
+    const body = pageBody(page);
+    expect(body).toContain(words); for (const junk of ["Menu", "Login", "Related", "Subscribe", "Cookies"]) expect(body).not.toContain(junk);
+    // No article: the page's text, still without the furniture.
+    expect(pageBody(`<body><nav>Home</nav><div>${words}</div><footer>Cookies</footer></body>`)).toBe(words);
+    expect(pageBody("just words")).toBe("just words");
   });
 });

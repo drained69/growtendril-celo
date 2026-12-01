@@ -82,15 +82,33 @@ async function readBluesky(fetch: Fetch, url: string): Promise<ProofRead> {
 async function readTikTok(fetch: Fetch, url: string): Promise<ProofRead> {
   const data = await json(fetch, `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`) as { title?: string; author_unique_id?: string };
   if (typeof data.title !== "string") return { ok: false, reason: "TikTok did not return this video", author: authorFromUrl(url) };
-  return { ok: true, text: data.title, author: data.author_unique_id ? `tiktok:${data.author_unique_id.toLowerCase()}` : authorFromUrl(url), exact: true, source: "tiktok" };
+  return { ok: true, text: data.title, author: data.author_unique_id ? `tiktok:${data.author_unique_id.toLowerCase()}` : authorFromUrl(url), exact: true, source: "tiktok", body: data.title };
+}
+
+/** The part of a page someone wrote: a video's description, or the article, without menus and footers. */
+export function pageBody(html: string): string {
+  const video = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+  if (video) { try { return (JSON.parse(`"${video[1]}"`) as string).trim(); } catch { /* fall through to the page */ } }
+  const clean = html.replace(/<(script|style|noscript|template|nav|header|footer|aside|form|button)\b[\s\S]*?<\/\1>/gi, " ");
+  const part = ["article", "main"].map((tag) => clean.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*)<\\/${tag}>`, "i"))?.[1]).find((x) => x && x.replace(/<[^>]+>/g, "").trim().length > 80);
+  return htmlToText(part ?? clean.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? clean);
 }
 
 async function readPage(fetch: Fetch, url: string): Promise<ProofRead> {
   const r = await fetch(url, { ...LIMITS, headers: { "User-Agent": UA, Accept: "text/html,text/plain" } });
   if (!r.ok) return { ok: false, reason: `The page answered with an error (${r.status})`, author: authorFromUrl(url) };
-  const text = /html/i.test(r.contentType) ? htmlToText(r.text) : r.text;
+  const html = /html/i.test(r.contentType), text = html ? htmlToText(r.text) : r.text;
   if (text.length < 20) return { ok: false, reason: "The page had no readable text", author: authorFromUrl(url) };
-  return { ok: true, text, author: authorFromUrl(url), exact: false, source: "page" };
+  return { ok: true, text, author: authorFromUrl(url), exact: false, source: "page", body: html ? pageBody(r.text) : text };
+}
+
+/** A video's title, channel and description. The channel shows when one person enters twice. */
+async function readYouTube(fetch: Fetch, url: string): Promise<ProofRead> {
+  const page = await readPage(fetch, url);
+  const about = await json(fetch, `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`).catch(() => null) as { title?: string; author_url?: string } | null;
+  const channel = about?.author_url?.split("/").filter(Boolean).pop()?.toLowerCase();
+  if (!page.ok) return page;
+  return { ...page, author: channel ? `youtube:${channel.replace(/^@/, "")}` : page.author, body: [about?.title, page.body].filter(Boolean).join("\n") };
 }
 
 export function proofReader(fetch: Fetch = getPublicText): ProofReader {
@@ -99,6 +117,7 @@ export function proofReader(fetch: Fetch = getPublicText): ProofReader {
       if (kind === "x") return await readX(fetch, url);
       if (kind === "bluesky") return await readBluesky(fetch, url);
       if (kind === "tiktok") return await readTikTok(fetch, url);
+      if (kind === "youtube") return await readYouTube(fetch, url);
       return await readPage(fetch, url);
     } catch (error) {
       return { ok: false, reason: `We couldn't open the link (${String((error as Error).message ?? error).slice(0, 120)})`, author: authorFromUrl(url) };

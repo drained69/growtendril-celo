@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
 import { toDataSuffix } from "@celo/attribution-tags";
 import type { DB } from "@/server/db/client";
@@ -71,6 +71,11 @@ export async function openBySlug(db: DB, slug: string) {
 }
 export async function takenSpots(db: DB, openCampaignId: string) {
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.openClaims).where(and(eq(s.openClaims.openCampaignId, openCampaignId), inArray(s.openClaims.status, SPOT_TAKING)));
+  return n;
+}
+/** Contest entries that count towards the limit. Joining without entering takes no place. */
+export async function entriesHeld(db: DB, openCampaignId: string) {
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.openClaims).where(and(eq(s.openClaims.openCampaignId, openCampaignId), ne(s.openClaims.status, "rejected")));
   return n;
 }
 /** Everything the owner's dashboard lists, newest first. */
@@ -242,7 +247,7 @@ export async function joinOpenCampaign(db: DB, userId: string, slug: string, inp
     if (mine) { if (mine.payoutAddress === address) return mine.id; throw new Error("You've already joined this campaign with another wallet"); }
     const [wallet] = await db.select({ id: s.openParticipants.id }).from(s.openParticipants).where(and(eq(s.openParticipants.openCampaignId, c.id), eq(s.openParticipants.payoutAddress, address)));
     if (wallet) throw new Error("Someone has already joined this campaign with this wallet");
-    if (c.kind === "contest") { if (await openParticipantCount(db, c.id) >= CONTEST_LIMITS.maxEntries) throw new Error("This contest is full"); }
+    if (c.kind === "contest") { if (await openParticipantCount(db, c.id) >= CONTEST_LIMITS.maxJoins || await entriesHeld(db, c.id) >= CONTEST_LIMITS.maxEntries) throw new Error("This contest is full"); }
     else if (await takenSpots(db, c.id) >= row.program.slots) throw new Error("All spots in this campaign are taken");
     const campaignId = newId(), participantId = newId();
     const destination = (() => { try { return publicLink(row.website ?? ""); } catch { return `${(process.env.APP_URL || "https://celo.growtendril.xyz").replace(/\/$/, "")}/join/${c.slug}`; } })();
@@ -267,9 +272,13 @@ export async function submitOpenClaim(db: DB, userId: string, participantId: str
   const host = new URL(proofUrl).hostname.toLowerCase(), kind = c.proofKind as ProofKind;
   if (kind !== "link" && !PROOF_HOSTS[kind].test(host)) throw new Error(`Send the link to ${PROOF_NOUN[kind]}`);
   const claimId = await locked(db, `open:${c.id}`, async db => {
+    // Read again under the lock: entries may have closed while this one was on its way.
+    const [fresh] = await db.select({ status: s.openCampaigns.status }).from(s.openCampaigns).where(eq(s.openCampaigns.id, c.id));
+    if (fresh?.status !== "live") throw new Error("This campaign has stopped taking proof");
     const [dup] = await db.select({ id: s.openClaims.id, participant: s.openClaims.participantId }).from(s.openClaims).where(and(eq(s.openClaims.openCampaignId, c.id), eq(s.openClaims.proofUrl, proofUrl)));
     if (dup && dup.participant !== participantId) throw new Error("Someone else already sent this link");
     const [existing] = await db.select().from(s.openClaims).where(eq(s.openClaims.participantId, participantId));
+    if (c.kind === "contest" && await entriesHeld(db, c.id) >= CONTEST_LIMITS.maxEntries) throw new Error("This contest is full");
     if (!existing) {
       const id = newId();
       await db.insert(s.openClaims).values({ id, openCampaignId: c.id, participantId, proofUrl, rewardId: openRewardId(c.id, participantId) });
@@ -408,7 +417,7 @@ export async function endOpenCampaign(db: DB, projectId: string, userId: string,
     await db.update(s.openCampaigns).set({ status: "closed", updatedAt: new Date() }).where(eq(s.openCampaigns.id, campaign.id));
     await db.update(s.experiments).set({ status: "stopped", updatedAt: new Date(), outcome: { verdict: "CLOSED", reason: "Closed before any money was set aside" } }).where(eq(s.experiments.id, program.experimentId));
   } else if (campaign.status === "live") {
-    await db.update(s.openCampaigns).set({ status: "ended", entriesClosedAt: new Date(), updatedAt: new Date() }).where(eq(s.openCampaigns.id, campaign.id));
+    await locked(db, `open:${campaign.id}`, db => db.update(s.openCampaigns).set({ status: "ended", entriesClosedAt: new Date(), updatedAt: new Date() }).where(and(eq(s.openCampaigns.id, campaign.id), eq(s.openCampaigns.status, "live"))));
   } else throw new Error("This campaign has already ended");
   await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.end", target: campaign.id, data: { from: campaign.status } });
 }

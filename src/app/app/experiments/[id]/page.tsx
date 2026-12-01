@@ -114,7 +114,7 @@ export default async function Experiment({ params }: { params: Promise<{ id: str
                 Creator brief
               </LinkButton>
             )}
-            {operate && x.status === "proposed" && payable && next && !tooBig && <ActionButton action={launchExperimentAction.bind(null, x.id, next.tranche)} label={`Launch — ${payLabel(next.amount).toLowerCase()}`} icon={<Rocket />} variant="primary" logTitle="Launch test" />}
+            {operate && x.status === "proposed" && payable && next && !tooBig && <ActionButton action={launchExperimentAction.bind(null, x.id, next.tranche)} label={`Launch — ${payLabel(next.amount).replace(/^Pay/, "pay")}`} icon={<Rocket />} variant="primary" logTitle="Launch test" />}
             {operate && x.status === "running" && firstPaid && !awaitingDelivery && next?.tranche === "second" && !tooBig && <ActionButton action={launchExperimentAction.bind(null, x.id, "second")} label={`Pay the second half — ${fmtUsdc(next.amount)}`} icon={<Play />} logTitle="Second half" />}
           </>
         }
@@ -367,7 +367,7 @@ export default async function Experiment({ params }: { params: Promise<{ id: str
                     </div>
                   )}
                   {x.status === "proposed" && payable && next && !tooBig && (
-                    <ActionButton action={launchExperimentAction.bind(null, x.id, next.tranche)} label={`Launch — ${payLabel(next.amount).toLowerCase()}`} icon={<Rocket />} variant="primary" logTitle="Launch test" className="w-full" />
+                    <ActionButton action={launchExperimentAction.bind(null, x.id, next.tranche)} label={`Launch — ${payLabel(next.amount).replace(/^Pay/, "pay")}`} icon={<Rocket />} variant="primary" logTitle="Launch test" className="w-full" />
                   )}
                   {x.status === "running" && payable && next && awaitingDelivery && (
                     <p className="rounded-[8px] border border-line bg-bg/50 px-3 py-2 text-[12.5px] text-ink-2">

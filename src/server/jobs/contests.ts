@@ -3,7 +3,7 @@ import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { CONTEST_JUDGE_LIMIT_MS, CONTEST_READINGS } from "@/lib/contests";
 import { contestCompare, contestJudge, type Compare, type Judge } from "@/server/domain/growth/contest-judge";
-import { closedAt, contestEntries, contestState, finishContest, nextDuel, readEntry, recheckEntry } from "@/server/domain/growth/contests";
+import { closedAt, contestEntries, contestState, finishContest, nextDuel, readEntry, recheckEntry, type Entry } from "@/server/domain/growth/contests";
 import { proofReader, type ProofReader } from "@/server/domain/growth/open-proof";
 
 export interface ContestDeps { judge: Judge; compare: Compare; read: ProofReader; afterResults?: (db: DB, projectId: string) => Promise<unknown>; clock?: () => number }
@@ -14,10 +14,16 @@ async function saveOnCelo(db: DB, projectId: string) {
 }
 export const liveContestDeps = (): ContestDeps => ({ judge: contestJudge(), compare: contestCompare(), read: proofReader(), afterResults: saveOnCelo });
 
-/** At most this long and this many readings a tick, so a big contest is judged over several minutes. */
-const TICK_MS = 40_000;
-const MAX_READINGS = 24;
+/** A tick stops starting new work after this long; the next one continues where it stopped. */
+const TICK_MS = 50_000;
+/** Entries judged side by side. */
+const PARALLEL = 3;
 let running = false;
+
+/** Starts a tick without making anyone wait for it. A tick already running is left alone. */
+export function startContestTick(db: DB, deps?: ContestDeps) {
+  void contestTick(db, deps).then((r) => { if (r.errors.length) console.warn(`[contests] ${r.errors.slice(0, 5).join(" | ")}`); }, (e: Error) => console.warn(`[contests] ${e.message}`));
+}
 
 /**
  * Runs every minute. Once a contest's entries close: opens each post again, has it scored three
@@ -35,26 +41,31 @@ export async function contestTick(db: DB, deps: ContestDeps = liveContestDeps(),
     for (const { c, winners } of open) {
       try {
         const entries = await contestEntries(db, c.id);
+        // Opening the posts again goes in order, so a copy is always compared with the entry before it.
         for (const [i, entry] of entries.entries()) {
-          if (entry.claim.status !== "entered") continue;
-          let current: typeof entry | null = entry;
-          if (!entry.claim.judgement?.recheckedAt) {
-            if (clock() >= stop) break;
-            current = await recheckEntry(db, c, entry, entries.slice(0, i), deps.read, now);
-            out.rechecked++;
-            // Later entries are compared with this one's fresh words.
-            if (current) entries[i] = current;
-          }
-          while (available && current && (current.claim.judgement?.readings.length ?? 0) < CONTEST_READINGS && out.readings < MAX_READINGS && clock() < stop) {
-            const r: Awaited<ReturnType<typeof readEntry>> = await readEntry(db, c, current, deps.judge, now);
-            available = r.available;
-            if (r.available) out.readings++;
-            current = r.entry;
-          }
+          if (entry.claim.status !== "entered" || entry.claim.judgement?.recheckedAt) continue;
+          if (clock() >= stop) break;
+          const ready = await recheckEntry(db, c, entry, entries.slice(0, i), deps.read, now);
+          out.rechecked++;
+          if (ready) entries[i] = ready;
+          else entries[i] = { ...entry, claim: { ...entry.claim, status: "checking" } };
         }
+        const queue = entries.filter((e) => e.claim.status === "entered" && !!e.claim.judgement?.recheckedAt && e.claim.judgement.readings.length < CONTEST_READINGS);
+        const lane = async () => {
+          for (let next = queue.shift(); next; next = queue.shift()) {
+            let current: Entry | null = next;
+            while (available && current && (current.claim.judgement?.readings.length ?? 0) < CONTEST_READINGS && clock() < stop) {
+              const r: Awaited<ReturnType<typeof readEntry>> = await readEntry(db, c, current, deps.judge, now);
+              available &&= r.available;
+              if (r.available) out.readings++;
+              current = r.entry;
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: PARALLEL }, lane));
         const state = contestState(c, await contestEntries(db, c.id), now);
         let duels: "done" | "more" | "down" = state === "ready" ? "more" : "done";
-        while (duels === "more" && out.readings < MAX_READINGS && clock() < stop) {
+        while (duels === "more" && clock() < stop) {
           duels = await nextDuel(db, c, winners, await contestEntries(db, c.id), deps.compare, now);
           if (duels === "more") out.readings++;
         }

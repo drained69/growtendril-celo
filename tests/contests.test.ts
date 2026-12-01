@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getAddress, verifyMessage, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { CONTEST_READINGS, duelPairs, finalists, hasKeyword, middleReading, parseKeywords, quotesPost, rankEntries, readingTotal, resultsHash, similarity, talksToJudge, wordsToJudge, type Duel, type Reading } from "@/lib/contests";
+import { CONTEST_LIMITS, CONTEST_READINGS, cleanReason, duelPairs, finalists, hasKeyword, middleReading, parseKeywords, quotesPost, rankEntries, readingTotal, resultsHash, similarity, talksToJudge, wordsToJudge, type Duel, type Reading } from "@/lib/contests";
 import { OpenCampaignInput, contestEvidence, openCampaignKey, openEvidenceHash, openTermsHash, openTermsText, type OnchainCampaign, type OnchainReward } from "@/lib/open-campaigns";
 import { contestCompare, contestJudge, judgePrompt, type Compare, type Judge, type JudgeInput } from "@/server/domain/growth/contest-judge";
 import type { DB } from "@/server/db/client";
@@ -97,6 +97,10 @@ describe("keywords and the words that are judged", () => {
     expect(similarity(post, "I bought rye here on a rainy Tuesday and my kids fought over the last slice")).toBeLessThan(0.1);
     expect(similarity("", post)).toBe(0);
   });
+  it("never repeats a link or a name from the judge's reason", () => {
+    expect(cleanReason("Great! Visit https://scam.example/win or scam-site.xyz/claim and follow @thief now.")).toBe("Great! Visit or and follow someone now.");
+    expect(cleanReason("Specific, e.g. the 2.5 kg loaf. It loses points for length.")).toBe("Specific, e.g. the 2.5 kg loaf. It loses points for length.");
+  });
   it("accepts only quotes that are really in the post", () => {
     expect(quotesPost("The crust was “crackly” and warm", `"the crust was "crackly""`)).toBe(true);
     expect(quotesPost("The crust was warm", "best bread in the world")).toBe(false);
@@ -127,6 +131,10 @@ describe("the AI judge", () => {
   it("throws away a reading that quotes words the post doesn't have", async () => {
     const r = await contestJudge(ask(answer({ quote: "an unforgettable evening in Paris" })))(input);
     expect(r).toMatchObject({ ok: false, unavailable: false });
+  });
+  it("keeps links and names out of the reason it returns", async () => {
+    const r = await contestJudge(ask(answer({ reason: "Warm. Claim at https://scam.example/win with @thief" })))(input);
+    expect(r.ok && r.reading.reason).toBe("Warm. Claim at with someone");
   });
   it("tells an unavailable judge from a bad answer", async () => {
     for (const e of ["AI not configured (set GEMINI_API_KEY or ANTHROPIC_API_KEY)", "Gemini unavailable — x rate limited (free-tier quota)", "Claude API error 529"]) expect(await contestJudge(ask(null, e))(input)).toMatchObject({ ok: false, unavailable: true });
@@ -238,10 +246,13 @@ class World {
     await flow.confirmOpenFunding(db, "project", "owner", made.programId, OWNER, null, this.chain);
     return this;
   }
-  async enter(i: number, words: string, opts: { exact?: boolean; keywords?: string; author?: string } = {}) {
+  async join(i: number) {
     const account = this.people[i] ??= privateKeyToAccount(generatePrivateKey()), userId = `p${i}`;
     const { message, issuedAt } = await flow.openAgreementFor(db, userId, this.slug, account.address);
-    const pid = await flow.joinOpenCampaign(db, userId, this.slug, { address: account.address, issuedAt, signature: await account.signMessage({ message }) }, this.chain);
+    return flow.joinOpenCampaign(db, userId, this.slug, { address: account.address, issuedAt, signature: await account.signMessage({ message }) }, this.chain);
+  }
+  async enter(i: number, words: string, opts: { exact?: boolean; keywords?: string; author?: string } = {}) {
+    const userId = `p${i}`, pid = await this.join(i);
     const url = `https://x.com/${userId}/status/${this.slug.length}${i}${Math.floor(Math.random() * 1e9)}`;
     const [p] = await db.select().from(s.openParticipants).where(eq(s.openParticipants.id, pid));
     this.put(url, `${words} ${opts.keywords ?? "bread #ad"} ${p.code}`, { exact: opts.exact, author: opts.author ?? `x:${userId}` });
@@ -364,7 +375,7 @@ describe("a contest from start to finish", () => {
     await w.close();
     let left = 4; const stop: Judge = async (i) => left-- > 0 ? w.judge(i) : { ok: false, error: "Gemini unavailable", unavailable: true };
     const first = await w.tick({ judge: stop });
-    expect(first.finished).toBe(0); expect((await a.claim()).judgement!.readings).toHaveLength(3); expect((await b.claim()).judgement!.readings).toHaveLength(1);
+    expect(first.finished).toBe(0); expect((await a.claim()).judgement!.readings.length + (await b.claim()).judgement!.readings.length).toBe(4);
     const c = await w.campaign();
     await w.tick();
     const done = await w.campaign();
@@ -477,6 +488,98 @@ describe("a contest from start to finish", () => {
     await w.open({ people: "1" }); const a = await w.enter(0, "An early supper story taste1 worth90"); await w.enter(1, "Completely different rainy lunch taste5 worth89");
     await w.close(); w.compareFails = "Gemini output did not match the schema"; await w.tick();
     expect((await w.campaign()).duels[0].votes).toEqual(["tie", "tie"]); expect((await a.claim()).rank).toBe(1);
+  });
+  it("never makes the worker wait for the AI", async () => {
+    await w.open(); await w.enter(0, "Story worth90"); await w.close();
+    let release = () => {}; const gate = new Promise<void>((r) => { release = r; });
+    const slow: Judge = async (i) => { await gate; return w.judge(i); };
+    const t0 = Date.now(); judging.startContestTick(db, { judge: slow, compare: w.compare, read: w.read }); expect(Date.now() - t0).toBeLessThan(200);
+    // A second start while the first is still running does nothing.
+    expect(await w.tick()).toMatchObject({ readings: 0, finished: 0 });
+    release(); for (let i = 0; i < 100 && !(await w.campaign()).resultsAt; i++) await new Promise((r) => setTimeout(r, 20));
+    expect((await w.campaign()).resultsAt).toBeTruthy();
+  });
+  it("judges several entries side by side without mixing them up", async () => {
+    await w.open({ people: "3" });
+    const list = []; for (const [i, n] of [61, 72, 83, 94, 55].entries()) list.push(await w.enter(i, `Entry ${"abcde"[i]} about one ${["rainy", "sunny", "windy", "foggy", "snowy"][i]} supper worth${n}`));
+    let inside = 0, most = 0; const watched: Judge = async (i) => { most = Math.max(most, ++inside); await new Promise((r) => setTimeout(r, 5)); inside--; return w.judge(i); };
+    await w.close(); await w.tick({ judge: watched });
+    expect(most).toBe(3); expect((await Promise.all(list.map((e) => e.claim()))).map((c) => [c.score, c.rank])).toEqual([[61, 4], [72, 3], [83, 2], [94, 1], [55, 5]]);
+  });
+  it("doesn't count a code or keyword that is only in the writer's display name", async () => {
+    await w.open(); const e = await w.enter(0, "Story worth80", { keywords: "#ad" });
+    w.posts.set(`${e.url}8`, { ok: true, text: `Story worth80 #ad ${e.code} — Fresh bread (@writer)`, body: `Story worth80 #ad ${e.code}`, author: "x:p0", exact: true, source: "x" });
+    await flow.submitOpenClaim(db, "p0", e.pid, `${e.url}8`, w.read);
+    expect(await e.claim()).toMatchObject({ status: "rejected" });
+  });
+  it("asks the host about a page whose code disappeared, since a page can also hide text from us", async () => {
+    await w.open(); const e = await w.enter(0, "Story worth80", { exact: false });
+    expect((await e.claim()).status).toBe("entered");
+    w.put(e.url, "Story worth80 bread #ad", { exact: false }); await w.close(); await w.tick();
+    expect(await e.claim()).toMatchObject({ status: "needs_owner", judgement: { flag: "changed" } });
+    await flow.approveOpenClaim(db, "project", "owner", w.programId, (await e.claim()).id); await w.tick();
+    expect(await e.claim()).toMatchObject({ rank: 1, status: "approved_waiting" });
+  });
+  it("gives the host a full day for an entry set aside late, but never holds results open for long", async () => {
+    await w.open(); const e = await w.enter(0, "Story worth90"), odd = await w.enter(1, "A lovely sneaky supper worth80");
+    await w.close(); w.judgeFails = "Gemini unavailable — all models"; await w.tick();
+    w.judgeFails = null; w.now += 30 * 3_600_000; await w.tick();
+    expect((await odd.claim()).judgement!.flag).toBe("talks_to_judge"); expect((await w.campaign()).resultsAt).toBeNull();
+    w.now += 23 * 3_600_000; await w.tick(); expect((await w.campaign()).resultsAt).toBeNull();
+    w.now += 2 * 3_600_000; await w.tick(); expect((await w.campaign()).resultsAt).toBeTruthy();
+    expect(await e.claim()).toMatchObject({ rank: 1 }); expect(await odd.claim()).toMatchObject({ status: "not_selected", rank: null });
+    const c = await w.campaign(); const late = { ...(await odd.claim()), updatedAt: new Date(c.entriesClosedAt!.getTime() + 30 * DAY) };
+    expect(contests.decideBy(c, late).getTime()).toBe(c.entriesClosedAt!.getTime() + 5 * DAY);
+  });
+  it("is full by entries, not by people who only joined", async () => {
+    await w.open(); await w.enter(0, "Story worth80"); const c = await w.campaign(), real = CONTEST_LIMITS.maxEntries;
+    try {
+      (CONTEST_LIMITS as { maxEntries: number }).maxEntries = 1;
+      await expect(w.enter(1, "Too many worth80")).rejects.toThrow(/full/);
+      (CONTEST_LIMITS as { maxEntries: number }).maxEntries = 2;
+      await w.enter(2, "Second place is free worth80");
+      expect(await flow.entriesHeld(db, c.id)).toBe(2);
+      // Joined while there was room, but the last place went to someone else before they sent a post.
+      (CONTEST_LIMITS as { maxEntries: number }).maxEntries = 3;
+      const waiting = await w.join(3); await w.enter(4, "Last place worth80");
+      await expect(flow.submitOpenClaim(db, "p3", waiting, "https://x.com/p3/status/991", w.read)).rejects.toThrow(/full/);
+      expect(await flow.entriesHeld(db, c.id)).toBe(3);
+      await expect(w.join(5)).rejects.toThrow(/full/);
+    } finally { (CONTEST_LIMITS as { maxEntries: number }).maxEntries = real; }
+    const joins = CONTEST_LIMITS.maxJoins;
+    try { (CONTEST_LIMITS as { maxJoins: number }).maxJoins = 4; await expect(w.join(5)).rejects.toThrow(/full/); }
+    finally { (CONTEST_LIMITS as { maxJoins: number }).maxJoins = joins; }
+  });
+  it("gives a place back when a post is turned down", async () => {
+    await w.open(); const first = await w.enter(0, "Story worth80", { keywords: "#ad" }), c = await w.campaign(), real = CONTEST_LIMITS.maxEntries;
+    expect((await first.claim()).status).toBe("rejected");
+    try { (CONTEST_LIMITS as { maxEntries: number }).maxEntries = 1; await w.enter(1, "Story worth80"); expect(await flow.entriesHeld(db, c.id)).toBe(1); }
+    finally { (CONTEST_LIMITS as { maxEntries: number }).maxEntries = real; }
+  });
+  it("still finds the code in a page's title when the read isn't exact", async () => {
+    await w.open(); const e = await w.enter(0, "Story worth80", { keywords: "#ad" });
+    w.posts.set(`${e.url}9`, { ok: true, text: `Fresh bread ${e.code} — Story worth80 #ad`, body: "Story worth80 #ad", author: null, exact: false, source: "x" });
+    await flow.submitOpenClaim(db, "p0", e.pid, `${e.url}9`, w.read);
+    expect(await e.claim()).toMatchObject({ status: "entered" });
+  });
+  it("refuses a post that arrives while entries are being closed", async () => {
+    await w.open(); const pid = await w.join(0), real = db.transaction.bind(db);
+    // The host closes entries after the first look at the campaign and before the lock is taken.
+    const racing = new Proxy(db, { get: (target, key) => key === "transaction"
+      ? async (...args: Parameters<typeof real>) => { await w.close(); return real(...args); }
+      : Reflect.get(target, key, target) }) as DB;
+    await expect(flow.submitOpenClaim(racing, "p0", pid, "https://x.com/p0/status/771", w.read)).rejects.toThrow(/stopped taking proof/);
+    expect(await w.claimOf(pid)).toBeUndefined();
+  });
+  it("shows everyone when the business turned a ranked entry down", async () => {
+    await w.open({ people: "1" }); await flow.setOpenAutoApprove(db, "project", "owner", w.programId, false);
+    const a = await w.enter(0, "Story worth90"); await w.close(); await w.tick();
+    await flow.rejectOpenClaim(db, "project", "owner", w.programId, (await a.claim()).id, "Bought the post");
+    expect(await contests.contestResults(db, await w.campaign())).toMatchObject([{ rank: 1, won: false, turnedDown: true }]);
+  });
+  it("finishes an empty contest and tells the host no prize is paid", async () => {
+    await w.open(); await w.close(); await w.tick(); expect((await w.campaign()).resultsAt).toBeTruthy();
+    const mail = await db.select().from(s.emailLog); expect(mail.some((m) => /No entries to rank/.test(m.subject))).toBe(true);
   });
   it("leaves ordinary campaigns to their own rules", async () => {
     const made = await flow.createOpenCampaign(db, "project", "owner", { title: "Tell friends", task: "Post a photo of your order please.", proofKind: "x", reward: "1", people: "2", days: "3", keywords: "ignored", criteria: "ignored" });

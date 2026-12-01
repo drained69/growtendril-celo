@@ -13,8 +13,8 @@ import { approveOpenClaimAction, endOpenCampaignAction, passPrizeOnAction, setOp
 import { fundingParams, liveChain, openByProgram, openClaimsFor, openParticipantCount, reviewEndsAt } from "@/server/domain/growth/open-campaigns";
 import { CAMPAIGN_STATUS_LABEL, CLAIM_STATUS_LABEL, CLAIM_TONE, COLLECT_WINDOW_MS, PROOF_LABEL, SPOT_TAKING, contestEvidence, openEvidenceHash, type OnchainCampaign, type ProofKind } from "@/lib/open-campaigns";
 import { fmtUsdc } from "@/lib/money";
-import { CONTEST_GRACE_MS, CONTEST_READINGS, headToHead, middleReading, winnersPhrase } from "@/lib/contests";
-import { closedAt, nextInLine } from "@/server/domain/growth/contests";
+import { CONTEST_READINGS, headToHead, middleReading, winnersPhrase } from "@/lib/contests";
+import { decideBy, nextInLine } from "@/server/domain/growth/contests";
 
 const day = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
@@ -61,7 +61,7 @@ export async function OpenCampaignDashboard({ db, projectId, programId, role, or
     </StatStrip>
 
     {contest && c.status === "ended" && !done && <Callout tone="info" title={scored < competing.length ? `Judging: ${scored} of ${competing.length} entries scored` : waiting ? "Waiting for you" : "Finishing the results"}>
-      {scored < competing.length ? `Each post is opened again and read ${CONTEST_READINGS} times. You don't need to do anything.` : waiting ? `${waiting} ${waiting === 1 ? "entry needs" : "entries need"} your decision before the results. Any you don't decide by ${day(new Date(closedAt(c).getTime() + CONTEST_GRACE_MS))} are left out.` : "Results appear here within a minute or two."}
+      {scored < competing.length ? `Each post is opened again and read ${CONTEST_READINGS} times. You don't need to do anything.` : waiting ? `${waiting} ${waiting === 1 ? "entry needs" : "entries need"} your decision before the results. Any you don't decide by ${day(new Date(Math.max(...claims.filter(x => x.claim.status === "needs_owner").map(x => decideBy(c, x.claim).getTime()))))} are left out.` : "Results appear here within a minute or two."}
     </Callout>}
     {contest && done && <Callout tone="success" title="The results are final">{waiting ? "Winners marked “Needs you” wait for your OK. " : ""}You can object to a winner for 3 days after their prize is set aside. {runnerUp ? `A prize is free: #${runnerUp.rank} is next in line with ${runnerUp.score} of 100.` : ""}
       {runnerUp && canDecide && <span className="mt-2 block"><ActionButton action={passPrizeOnAction.bind(null, programId)} label={`Give the free prize to #${runnerUp.rank}`} size="sm" /></span>}

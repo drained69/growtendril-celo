@@ -13,7 +13,7 @@ import { chargeService, checkOpenInvoices, expireInvoices, InsufficientCredit, r
 import { reconcileBillingPayments } from "@/server/domain/reconcile/billing";
 import { reconcileWalletOutflows } from "@/server/domain/reconcile/wallet";
 import { deliver } from "@/server/domain/notifications/webhooks";
-import { contestTick } from "@/server/jobs/contests";
+import { startContestTick } from "@/server/jobs/contests";
 import { openEscrowTick } from "@/server/jobs/open-campaigns";
 
 /** One handler per job kind. Handlers must be idempotent: a retried job may run again. */
@@ -105,9 +105,10 @@ export const HANDLERS: Record<string, (db: DB, job: Job) => Promise<Record<strin
 
   /** Open campaigns: finish claim checks, judge closed contests, set approved rewards aside on Celo, pay them after the hold. */
   async open_escrow_tick(db) {
-    const contests = await contestTick(db).catch((e: Error) => ({ error: e.message.slice(0, 200) }));
     const r = await openEscrowTick(db);
-    return { ...r, errors: r.errors.slice(0, 10), contests };
+    // Not awaited: the AI can take minutes, and this worker also runs scans, credit and payouts.
+    startContestTick(db);
+    return { ...r, errors: r.errors.slice(0, 10) };
   },
 
   /** Remove expired guest accounts (and their demo workspaces) after 7 days. */

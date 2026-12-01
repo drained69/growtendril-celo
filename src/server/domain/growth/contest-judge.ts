@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { aiEnabled, aiName, aiStructured } from "@/server/integrations/llm";
-import { RUBRIC, quotesPost, wordsToJudge, type Reading } from "@/lib/contests";
+import { RUBRIC, cleanReason, quotesPost, wordsToJudge, type Reading } from "@/lib/contests";
 
 /**
  * The AI judge. It reads one post at a time, without knowing who wrote it, and returns scores for a
@@ -60,7 +60,7 @@ export function contestJudge(ask: typeof aiStructured = aiStructured): Judge {
     const points = Object.fromEntries(RUBRIC.map((x) => [x.key, x.points])) as Record<string, number>;
     return {
       ok: true, model: aiName(), talksToJudge: r.data.talks_to_judge,
-      reading: { brief: whole(r.data.brief, points.brief), quality: whole(r.data.quality, points.quality), genuine: whole(r.data.genuine, points.genuine), quote: r.data.quote.slice(0, 200), reason: r.data.reason.replace(/\s+/g, " ").trim().slice(0, 400) },
+      reading: { brief: whole(r.data.brief, points.brief), quality: whole(r.data.quality, points.quality), genuine: whole(r.data.genuine, points.genuine), quote: r.data.quote.slice(0, 200), reason: cleanReason(r.data.reason) },
     };
   };
 }

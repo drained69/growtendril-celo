@@ -57,12 +57,15 @@ export async function sendEmail(db: DB, m: EmailMessage): Promise<{ delivered: b
     return { delivered: false, mode: "console" };
   }
   try {
-    const r = await fetch("https://api.resend.com/emails", {
+    const send = () => fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from: process.env.EMAIL_FROM!.trim(), to: [m.to], subject: m.subject, text: m.text + (m.action ? `\n\n${m.action.label}: ${m.action.url}` : ""), html: renderHtml(m) }),
       signal: AbortSignal.timeout(10_000),
     });
+    let r = await send();
+    // The provider allows a few messages a second; a contest can have hundreds of results to send.
+    for (let i = 1; r.status === 429 && i <= 4; i++) { await new Promise((done) => setTimeout(done, i * 700)); r = await send(); }
     const body = (await r.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!r.ok) throw new Error(body.message ?? `Resend HTTP ${r.status}`);
     await log(db, m, "sent", { providerId: body.id });

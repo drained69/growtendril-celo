@@ -3,7 +3,7 @@ import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { audit } from "@/server/db/helpers";
 import { sha256 } from "@/server/lib/ids";
-import { COPY_SIMILARITY, CONTEST_GRACE_MS, CONTEST_JUDGE_LIMIT_MS, CONTEST_LIMITS, CONTEST_READINGS, FLAG_LABEL, duelPairs, finalists, hasKeyword, headToHead, middleReading, rankEntries, readingTotal, resultsHash, similarity, talksToJudge, wordsToJudge, type Duel, type Judgement, type RankInput } from "@/lib/contests";
+import { COPY_SIMILARITY, CONTEST_FINAL_MS, CONTEST_GRACE_MS, CONTEST_JUDGE_LIMIT_MS, CONTEST_LIMITS, CONTEST_READINGS, FLAG_LABEL, duelPairs, finalists, hasKeyword, headToHead, middleReading, rankEntries, readingTotal, resultsHash, similarity, talksToJudge, wordsToJudge, type Duel, type Judgement, type RankInput } from "@/lib/contests";
 import { SPOT_TAKING, type ProofKind } from "@/lib/open-campaigns";
 import { recordDecision, writeReceipt } from "@/server/domain/agent/decisions";
 import type { Compare, Judge } from "@/server/domain/growth/contest-judge";
@@ -50,15 +50,18 @@ export async function recheckEntry(db: DB, c: Campaign, entry: Entry, earlier: E
   const certain = result.ok && result.exact;
   if (result.ok) {
     const body = (result.body ?? result.text).slice(0, CONTEST_LIMITS.maxTextChars);
+    const seen = certain ? result.body ?? result.text : result.text;
     const missing = [
-      ...(result.text.toLowerCase().includes(entry.code.toLowerCase()) || result.text.toLowerCase().includes(entry.trackedPath.toLowerCase()) ? [] : [entry.code]),
-      ...c.keywords.filter((k) => !hasKeyword(result.text, k)),
+      ...(seen.toLowerCase().includes(entry.code.toLowerCase()) || seen.toLowerCase().includes(entry.trackedPath.toLowerCase()) ? [] : [entry.code]),
+      ...c.keywords.filter((k) => !hasKeyword(seen, k)),
     ];
     // A business that already looked at this entry and let it compete has the final word.
     if (missing.length && certain && !allowed(judgement, "checks")) {
       await save(db, claim, { status: "not_selected", rejectReason: `When entries closed, the post no longer showed ${missing.join(", ")}`, decidedBy: "auto", decidedAt: now }, now);
       return null;
     }
+    // Not certain, so a person looks: a page can hide text from us, but it can also have lost its code.
+    if (missing.length && !allowed(judgement, "checks") && !allowed(judgement, "changed")) { await setAside(db, claim, judgement, "changed", now); return null; }
     text = body;
   } else if (!allowed(judgement, "unreadable")) {
     const tries = (judgement.recheckTries ?? 0) + 1;
@@ -129,14 +132,19 @@ export async function nextDuel(db: DB, c: Campaign, winners: number, entries: re
   return "done";
 }
 
+/** When an undecided entry is left out: a day after closing or after it was set aside, whichever is later. */
+export const decideBy = (c: Campaign, claim: Claim) => new Date(Math.min(Math.max(closedAt(c).getTime(), claim.updatedAt.getTime()) + CONTEST_GRACE_MS, closedAt(c).getTime() + CONTEST_FINAL_MS));
+
 export type ContestState = "judging" | "waiting_owner" | "ready" | "owner_picks";
 /** What still stands between closing entries and the results. */
 export function contestState(c: Campaign, entries: readonly Entry[], now: Date): ContestState {
   const since = now.getTime() - closedAt(c).getTime();
   const unscored = entries.some((e) => e.claim.status === "entered" && !judged(e));
   if (unscored) return since >= CONTEST_JUDGE_LIMIT_MS ? "owner_picks" : "judging";
-  const undecided = entries.some((e) => ["checking", "needs_owner"].includes(e.claim.status));
-  return undecided && since < CONTEST_GRACE_MS ? "waiting_owner" : "ready";
+  // Each doubtful entry gets its own full day, counted from closing or from when it was set aside.
+  const open = entries.filter((e) => ["checking", "needs_owner"].includes(e.claim.status));
+  const waiting = open.some((e) => now.getTime() < decideBy(c, e.claim).getTime());
+  return waiting ? "waiting_owner" : "ready";
 }
 
 /**
@@ -212,7 +220,7 @@ export async function nextInLine(db: DB, campaign: Campaign): Promise<Claim | nu
 export async function contestResults(db: DB, campaign: Campaign) {
   if (!campaign.resultsAt) return [];
   const rows = await db.select().from(s.openClaims).where(and(eq(s.openClaims.openCampaignId, campaign.id), sql`${s.openClaims.rank} is not null`)).orderBy(asc(s.openClaims.rank));
-  return rows.map((r) => ({ id: r.id, rank: r.rank!, score: r.score ?? 0, url: r.proofUrl, status: r.status, won: (SPOT_TAKING as string[]).includes(r.status) || (r.status === "needs_owner" && r.rank !== null), reading: middleReading(r.judgement?.readings ?? []), duel: headToHead(campaign.duels, r.id), tx: r.payTx ?? r.queueTx }));
+  return rows.map((r) => ({ id: r.id, rank: r.rank!, score: r.score ?? 0, url: r.proofUrl, status: r.status, turnedDown: r.status === "rejected", won: (SPOT_TAKING as string[]).includes(r.status) || (r.status === "needs_owner" && r.rank !== null), reading: middleReading(r.judgement?.readings ?? []), duel: headToHead(campaign.duels, r.id), tx: r.payTx ?? r.queueTx }));
 }
 export const entryCount = async (db: DB, openCampaignId: string) => {
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.openClaims).where(and(eq(s.openClaims.openCampaignId, openCampaignId), inArray(s.openClaims.status, ["checking", "needs_owner", "entered", "approved_waiting", "queueing", "approved_queued", "paid", "not_selected", "objected"])));

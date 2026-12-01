@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { sendEmail } from "@/server/integrations/email";
@@ -69,7 +69,7 @@ export async function tellOwnerNeedsYou(db: DB, claimId: string) {
     await sendEmail(db, {
       to: owner.email, userId: owner.id, kind: "campaign_update",
       subject: `A claim in "${r.campaign.title}" needs you`,
-      text: `${hi(owner.name)}\n\n${r.user.name} sent proof for "${r.campaign.title}". GrowTendril couldn't confirm everything automatically, so it's waiting for you to approve it or turn it down.\n\nProof: ${r.claim.proofUrl}\n\nAfter you approve, the reward still waits 3 days, and you can object during that time.`,
+      text: `${hi(owner.name)}\n\n${r.user.name} sent proof for "${r.campaign.title}". GrowTendril couldn't confirm everything automatically, so it's waiting for you to ${r.campaign.kind === "contest" && !r.campaign.resultsAt ? "let it compete" : "approve it"} or turn it down.\n\nProof: ${r.claim.proofUrl}\n\n${r.campaign.kind === "contest" && !r.campaign.resultsAt ? "Letting it compete only means it is judged with the others. You have a day to decide, counted from when entries close or from this email, whichever is later. After that, the entry is left out." : "After you approve, the reward still waits 3 days, and you can object during that time."}`,
       action: { label: "Review the claim", url: `${app()}/app/campaigns/${r.campaign.programId}` },
     });
   } catch (e) {
@@ -84,7 +84,9 @@ export async function tellContestOwner(db: DB, openCampaignId: string, what: "re
     const [owner] = r?.ownerId ? await db.select({ id: s.users.id, email: s.users.email, name: s.users.name }).from(s.users).where(eq(s.users.id, r.ownerId)) : [];
     if (!r || !owner) return;
     const t = r.campaign.title;
-    const m = what === "results" ? { subject: `Results are in: "${t}"`, text: `Every entry in "${t}" has been scored and ranked. The winners' prizes are being set aside on Celo. You have 3 days to look at the winners and object to any of them before they are paid.` }
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.openClaims).where(and(eq(s.openClaims.openCampaignId, openCampaignId), sql`${s.openClaims.rank} is not null`));
+    const m = n === 0 && what !== "pick" ? { subject: `No entries to rank: "${t}"`, text: `"${t}" closed without an entry that could be ranked, so no prize is paid. You can take the money back from the contest page 7 days after its end date.` }
+      : what === "results" ? { subject: `Results are in: "${t}"`, text: `Every entry in "${t}" has been scored and ranked. The winners' prizes are being set aside on Celo. You have 3 days to look at the winners and object to any of them before they are paid.` }
       : what === "confirm" ? { subject: `Confirm the winners of "${t}"`, text: `Every entry in "${t}" has been scored and ranked. Automatic approval is off, so the winners wait for your OK.` }
       : { subject: `Choose the winners of "${t}"`, text: `The AI judge couldn't finish scoring "${t}" in time. No one was ranked. Please read the entries and approve the winners yourself.` };
     await sendEmail(db, { to: owner.email, userId: owner.id, kind: "campaign_update", subject: m.subject, text: `${hi(owner.name)}\n\n${m.text}`, action: { label: "Open the contest", url: `${app()}/app/campaigns/${r.campaign.programId}` } });

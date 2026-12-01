@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui";
 import { RUBRIC, readingTotal, type Reading } from "@/lib/contests";
 
-export interface ResultRow { id: string; rank: number; score: number; url: string; won: boolean; status: string; reading: Reading | null; duel: { preferred: number; of: number } | null; tx: string | null }
+export interface ResultRow { id: string; rank: number; score: number; url: string; won: boolean; turnedDown: boolean; status: string; reading: Reading | null; duel: { preferred: number; of: number } | null; tx: string | null }
 
 /** The three parts of a score, as "31 of 40". */
 export function ScoreParts({ reading }: { reading: Reading }) {
@@ -14,7 +14,7 @@ export function ContestResults({ rows, hash, mine }: { rows: ResultRow[]; hash: 
   return <div className="space-y-3">
     <ol className="space-y-3">{rows.map(r => <li key={r.id} className={`rounded-2xl border p-4 ${r.won ? "border-accent" : "border-line"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-medium"><span className="num mr-2 text-lg">#{r.rank}</span>{r.id === mine ? "Your entry" : "Entry"} {r.won && <Badge tone="good">Winner</Badge>}{r.status === "objected" && <Badge tone="bad">The business objected</Badge>}</span>
+        <span className="font-medium"><span className="num mr-2 text-lg">#{r.rank}</span>{r.id === mine ? "Your entry" : "Entry"} {r.won && <Badge tone="good">Winner</Badge>}{r.status === "objected" && <Badge tone="bad">The business objected</Badge>}{r.turnedDown && <Badge tone="bad">The business turned it down</Badge>}</span>
         <span className="num text-sm"><strong className="text-lg">{r.score}</strong> <span className="text-ink-3">of 100</span></span>
       </div>
       {r.reading && <div className="mt-2 space-y-2">

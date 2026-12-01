@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { currentUser } from "@/server/auth/current";
 import { getDb } from "@/server/db/client";
 import { Callout, Card, CardBody, CardHeader, LinkButton } from "@/components/ui";
-import { openBySlug, openParticipantCount, takenSpots } from "@/server/domain/growth/open-campaigns";
+import { entriesHeld, openBySlug, openParticipantCount, takenSpots } from "@/server/domain/growth/open-campaigns";
 import { PROOF_NOUN, type ProofKind } from "@/lib/open-campaigns";
 import { CONTEST_LIMITS, CONTEST_READINGS, RUBRIC } from "@/lib/contests";
 import { ContestResults } from "@/components/features/campaigns/contest-results";
@@ -17,7 +17,7 @@ async function load(slug: string) {
   const db = await getDb(), row = await openBySlug(db, slug);
   if (!row || !["live", "ended", "closed"].includes(row.campaign.status) || !row.campaign.escrowCampaignId) return null;
   const contest = row.campaign.kind === "contest";
-  return { ...row, taken: await takenSpots(db, row.campaign.id), results: contest ? await contestResults(db, row.campaign) : [], entries: contest ? await entryCount(db, row.campaign.id) : 0, joined: contest ? await openParticipantCount(db, row.campaign.id) : 0 };
+  return { ...row, taken: await takenSpots(db, row.campaign.id), results: contest ? await contestResults(db, row.campaign) : [], entries: contest ? await entryCount(db, row.campaign.id) : 0, joined: contest ? await openParticipantCount(db, row.campaign.id) : 0, held: contest ? await entriesHeld(db, row.campaign.id) : 0 };
 }
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const row = await load((await params).slug);
@@ -28,8 +28,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function JoinPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params, [row, user] = await Promise.all([load(slug), currentUser()]);
   if (!row) notFound();
-  const { campaign: c, program: p, business, taken, results, entries, joined } = row, contest = c.kind === "contest";
-  const open = c.status === "live" && !!c.endsAt && c.endsAt > new Date() && (contest ? joined < CONTEST_LIMITS.maxEntries : taken < p.slots);
+  const { campaign: c, program: p, business, taken, results, entries, joined, held } = row, contest = c.kind === "contest";
+  const open = c.status === "live" && !!c.endsAt && c.endsAt > new Date() && (contest ? joined < CONTEST_LIMITS.maxJoins && held < CONTEST_LIMITS.maxEntries : taken < p.slots);
   const next = encodeURIComponent(`/creator/join/${slug}`);
   return <main className="mx-auto max-w-2xl space-y-5 p-5 py-12">
     <div className="space-y-2">
@@ -76,7 +76,7 @@ export default async function JoinPage({ params }: { params: Promise<{ slug: str
     {open ? <div className="flex flex-wrap gap-3">
       {user ? <LinkButton href={`/creator/join/${slug}`} variant="primary">{contest ? "Enter the contest" : "Join this campaign"}</LinkButton>
         : <><LinkButton href={`/signup?next=${next}`} variant="primary">{contest ? "Enter the contest" : "Join this campaign"}</LinkButton><LinkButton href={`/login?next=${next}`}>I already have an account</LinkButton></>}
-    </div> : <Callout tone="info" title={contest ? (c.status === "live" && joined >= CONTEST_LIMITS.maxEntries ? "This contest is full" : "Entries are closed") : c.status === "live" && taken >= p.slots ? "All spots are taken" : "This campaign has ended"}>{user ? <a className="underline" href="/creator">See your campaigns</a> : "Thanks for your interest."}</Callout>}
+    </div> : <Callout tone="info" title={contest ? (c.status === "live" && !!c.endsAt && c.endsAt > new Date() ? "This contest is full" : "Entries are closed") : c.status === "live" && taken >= p.slots ? "All spots are taken" : "This campaign has ended"}>{user ? <a className="underline" href="/creator">See your campaigns</a> : "Thanks for your interest."}</Callout>}
     <p className="text-xs text-ink-3">You join as a participant. You don&apos;t need a business account.</p>
   </main>;
 }

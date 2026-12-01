@@ -46,7 +46,8 @@ export function decideClaim(f: ClaimFacts): ClaimDecision {
   add("unique_account", f.duplicateAuthor ? "unsure" : "pass", f.duplicateAuthor ? "Another person in this campaign sent a post from the same account" : f.read.author ? "First post from this account" : "We couldn't tell which account posted it");
   let missing: string | null = null;
   if (f.read.ok) {
-    const text = f.read.text, shown = has(text, f.participant.code) || has(text, f.participant.trackedPath);
+    // The post's own words: a code or keyword in the writer's display name doesn't count. Pages are read whole.
+    const text = f.read.exact ? f.read.body ?? f.read.text : f.read.text, shown = has(text, f.participant.code) || has(text, f.participant.trackedPath);
     if (add("code_or_link", shown ? "pass" : f.read.exact ? "fail" : "unsure", shown ? "Shows their personal code or link" : `We couldn't find the code ${f.participant.code} or their personal link`) === "fail")
       missing = `We couldn't find your code ${f.participant.code} (or your personal link) in the post`;
     if (f.campaign.requiredText) {

@@ -8,3 +8,12 @@ export async function celoUsdcBalanceMicro(address: string): Promise<number> {
   if (!Number.isSafeInteger(micro)) throw new Error("Balance exceeds supported precision");
   return micro;
 }
+/** The wallet's CELO balance in wei, for showing on the Payout account page. Returns null if the RPC can't answer. */
+export async function celoNativeWeiBalance(address: string): Promise<bigint | null> {
+  try {
+    await assertCeloMainnet();
+    return await publicClient().getBalance({address: address as Address});
+  } catch {
+    return null;
+  }
+}

@@ -3,12 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpFromLine, Fingerprint, KeyRound, ShieldOff } from "lucide-react";
-import { encodeFunctionData, erc20Abi, formatUnits, getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
+import { encodeFunctionData, erc20Abi, formatEther, formatUnits, getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
 import { toDataSuffix } from "@celo/attribution-tags";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { toast } from "@/components/ui/toast";
 import { useHydrated } from "@/components/ui/submit";
+import { CopyButton } from "@/components/ui/copy";
 import { activateAltanaSessionAction, confirmAltanaRevokeAction, prepareAltanaSessionAction, recordPasskeyWithdrawalAction, saveAltanaWalletAction } from "@/server/actions/celo-rails";
 import { altana, ownerFor } from "@/lib/altana-owner";
 import { passkeySendOutcome, relayFailureIsFinal } from "@/lib/payment-attempt";
@@ -17,7 +18,33 @@ export interface AltanaSessionView { id: string; publicKey: string; capUsd: stri
 const TOKENS = [["cNGN", "Naira"], ["IDRX", "Rupiah"], ["wBRL", "Real"], ["wARS", "Argentine peso"], ["wMXN", "Mexican peso"], ["wCOP", "Colombian peso"]] as const;
 
 /** Where the owner can take money out of the passkey wallet, and what's needed to do it. */
-export interface AltanaTakeOut { canWithdraw: boolean; balanceMicro: number | null; usdc: string; attributionCode: string | null }
+export interface AltanaTakeOut { canWithdraw: boolean; balanceMicro: number | null; celoWei: string | null; usdc: string; attributionCode: string | null }
+
+/** 4 and 4 characters, with an ellipsis between, matches how we show addresses elsewhere in the app. */
+const shortenAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+/** 6 digits is more precision than a passkey wallet ever needs to show (it holds USDC and a little CELO for fees). */
+const formatCelo = (wei: string) => {
+  const full = formatEther(BigInt(wei));
+  const [whole, rest = ""] = full.split(".");
+  return rest ? `${whole}.${rest.slice(0, 6).replace(/0+$/, "") || "0"}` : whole;
+};
+
+/** Address and balances at the top of the passkey wallet card so the owner sees at a glance where to send money and how much is in it. */
+function WalletHeader({ address, takeOut }: { address: string; takeOut?: AltanaTakeOut }) {
+  return <div className="space-y-2 rounded-xl border border-line bg-surface-2/40 p-3">
+    <div className="flex items-start justify-between gap-2">
+      <div className="min-w-0">
+        <div className="text-[11.5px] text-ink-3">Wallet address on Celo</div>
+        <div className="num text-[12px] text-ink-2" title={address}><span className="hidden sm:inline">{address}</span><span className="sm:hidden">{shortenAddress(address)}</span></div>
+      </div>
+      <CopyButton value={address} label="Copy" />
+    </div>
+    {takeOut && <dl className="grid grid-cols-2 gap-2 text-[12px]">
+      <div><dt className="text-[11.5px] text-ink-3">USDC in wallet</dt><dd className="num font-medium">{takeOut.balanceMicro == null ? "—" : formatUnits(BigInt(takeOut.balanceMicro), 6)}</dd></div>
+      <div><dt className="text-[11.5px] text-ink-3">CELO for fees</dt><dd className="num font-medium">{takeOut.celoWei == null ? "—" : formatCelo(takeOut.celoWei)}</dd></div>
+    </dl>}
+  </div>;
+}
 
 export function AltanaWallet({ address, session, canManage, workspaceName, takeOut }: { address: string | null; session: AltanaSessionView | null; canManage: boolean; workspaceName: string; takeOut?: AltanaTakeOut }) {
   const [capUsd, setCapUsd] = useState("25");
@@ -85,6 +112,7 @@ export function AltanaWallet({ address, session, canManage, workspaceName, takeO
   </div>;
 
   if (session && !expired) return <div className="space-y-3">
+    <WalletHeader address={address} takeOut={takeOut} />
     <dl className="grid gap-3 text-sm sm:grid-cols-3">
       <div><dt className="text-[11.5px] text-ink-3">GrowTendril can spend up to</dt><dd className="num font-medium">{session.capUsd} per {session.period}</dd></div>
       <div><dt className="text-[11.5px] text-ink-3">Only for</dt><dd className="font-medium">Paying people in digital dollars or local currency</dd></div>
@@ -97,6 +125,7 @@ export function AltanaWallet({ address, session, canManage, workspaceName, takeO
   </div>;
 
   return <div className="space-y-4">
+    <WalletHeader address={address} takeOut={takeOut} />
     <p className="text-sm text-ink-3">Add USDC to this wallet, plus a few cents of CELO for network fees (and USD₮ only if you pay creators in local currency). Then choose what GrowTendril may spend.</p>
     <div className="grid gap-3 sm:grid-cols-3">
       <Field label="GrowTendril may spend up to ($)" htmlFor="altana-cap"><Input id="altana-cap" inputMode="decimal" value={capUsd} onChange={(e) => setCapUsd(e.target.value)} disabled={locked} className="num" /></Field>

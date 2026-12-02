@@ -37,9 +37,6 @@ vi.mock("@/server/integrations/celo/appkit", () => ({
     chain.sends.push({ to: p.to, amount: p.amount, txHash });
     return { state: "success", txHash, explorerUrl: null, steps: [{ name: "send", state: "success" }] };
   },
-  appKitBridge: async () => {
-    throw new Error("not used");
-  },
 }));
 
 let db: DB;

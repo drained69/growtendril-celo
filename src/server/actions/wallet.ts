@@ -7,7 +7,7 @@ import { schema as s } from "@/server/db/client";
 import { audit } from "@/server/db/helpers";
 import { sha256 } from "@/server/lib/ids";
 import { toMicro } from "@/lib/money";
-import { attachCircleWallet, getWallet, provisionWallet, walletIsLive } from "@/server/integrations/celo/wallets";
+import { getWallet, provisionWallet, walletIsLive } from "@/server/integrations/celo/wallets";
 import { createTransaction, transition } from "@/server/domain/agent/ledger";
 import { recordDecision, writeReceipt } from "@/server/domain/agent/decisions";
 import { refreshSettlements } from "@/server/domain/agent/execute";
@@ -29,18 +29,6 @@ export async function provisionWalletAction(): Promise<ActionResult> {
   }
 }
 
-export async function attachWalletAction(circleWalletId: string): Promise<ActionResult> {
-  try {
-    const { project, db, user } = await guard("manage_wallet");
-    if (!/^0x[0-9a-f]{40}$/i.test(circleWalletId.trim())) return { ok: false, error: "Enter your Celo signer address" };
-    const w = await attachCircleWallet(db, { projectId: project.id, userId: user.id, circleWalletId: circleWalletId.trim() });
-    revalidatePath("/app", "layout");
-    return { ok: true, message: `Attached ${w.address?.slice(0, 10)}…` };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
 export async function toggleFreezeAction(): Promise<ActionResult> {
   try {
     const { project, db, user } = await guard("manage_wallet");
@@ -53,14 +41,6 @@ export async function toggleFreezeAction(): Promise<ActionResult> {
   } catch (e) {
     return fail(e);
   }
-}
-
-/**
- * Founder-initiated treasury move: wallet USDC → Circle Gateway, so the agent can pay x402
- * services by signature. Recorded as a decision + transaction; executed by the job worker.
- */
-export async function depositToGatewayAction(amount: string): Promise<ActionResult> {
-  return { ok: false, error: "Celo x402 uses your wallet USDC balance directly; no deposit is needed." };
 }
 
 export async function refreshSettlementsAction(): Promise<ActionResult> {

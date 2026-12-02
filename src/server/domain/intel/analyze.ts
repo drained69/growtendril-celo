@@ -402,10 +402,3 @@ export async function analyzeProject(db: DB, projectId: string, log: Logger = ()
 
   return { posts: posts.length, companies: companyIds.length, kols: kolIds.length, narratives: clusters.length, issues: issues.length, mentions: mentionPosts.length, opportunities: oppCount };
 }
-
-export async function evidenceFor(db: DB, where: { companyId?: string; kolId?: string; narrativeId?: string }) {
-  if (where.companyId) return db.select().from(s.evidence).where(eq(s.evidence.companyId, where.companyId));
-  if (where.kolId) return db.select().from(s.evidence).where(eq(s.evidence.kolId, where.kolId));
-  if (where.narrativeId) return db.select().from(s.evidence).where(eq(s.evidence.narrativeId, where.narrativeId));
-  return [];
-}

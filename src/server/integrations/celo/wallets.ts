@@ -65,10 +65,6 @@ export async function attachVaultWallet(db: DB, a: {projectId: string; address: 
 export async function setAltanaWalletStatus(db: DB, projectId: string, status: "ACTIVE" | "PAUSED") {
   await db.update(s.wallets).set({status}).where(and(eq(s.wallets.projectId, projectId), eq(s.wallets.provider, "altana")));
 }
-export async function attachCircleWallet(db: DB, a: {projectId: string; userId: string; circleWalletId: string}) {
-  if (agentAccount().address.toLowerCase() !== a.circleWalletId.toLowerCase()) throw new Error("Address must match this deployment's Celo signer");
-  return provisionWallet(db, {...a, projectName: "GrowTendril"});
-}
 export interface WalletBalances {walletMicro: number | null; gatewayMicro: number | null; errors: string[]}
 export async function walletBalances(w: Wallet | null): Promise<WalletBalances> {
   if (!w?.address || w.blockchain !== "CELO") return {walletMicro: null, gatewayMicro: null, errors: []};

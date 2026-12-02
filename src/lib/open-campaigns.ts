@@ -66,7 +66,6 @@ export const OpenCampaignInput = z.object({
   if (v.keywords.length > CONTEST_LIMITS.maxKeywords) ctx.addIssue({ code: "custom", path: ["keywords"], message: `At most ${CONTEST_LIMITS.maxKeywords} keywords` });
   if (v.keywords.some(k => k.length < 2 || k.length > 40)) ctx.addIssue({ code: "custom", path: ["keywords"], message: "Each keyword needs 2 to 40 characters" });
 });
-export type OpenCampaignTerms = z.infer<typeof OpenCampaignInput>;
 
 /** What the owner sets aside: one fixed reward per person, for every spot. */
 export function openEconomics(v: { reward: number; people: number }) {
@@ -162,7 +161,6 @@ export const contestEvidence = (c: { kind: string; resultsHash: string | null },
   c.kind === "contest" ? { rank: claim.rank, score: claim.score, resultsHash: c.resultsHash } : null;
 
 // ── Plain status words ──
-export type OpenCampaignStatus = "draft" | "funding" | "live" | "ended" | "closed";
 export const CAMPAIGN_STATUS_LABEL: Record<string, string> = {
   draft: "Money not set aside yet",
   funding: "Waiting for the money",
@@ -205,4 +203,3 @@ export function slugify(title: string) {
   return title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "campaign";
 }
 export const SLUG_RE = /^[a-z0-9-]{3,64}$/;
-export const PARTICIPANT_CODE_RE = /^GT-[A-HJ-NP-Z2-9]{6}$/;

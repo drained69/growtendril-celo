@@ -12,8 +12,6 @@
     "typecheck": "npm run tools:build && tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "test:events": "tsx scripts/test-events.ts",
-    "worker": "tsx scripts/worker.ts",
     "doctor": "node --env-file-if-exists=.env --import tsx scripts/celo-doctor.ts",
     "ledger:exceptions": "tsx scripts/ledger-exceptions.ts",
     "tools:build": "tsc -p packages/growth-tools/tsconfig.json",

@@ -57,7 +57,3 @@ export async function ingestPosts(db: DB, projectId: string, provider: string, p
   }
   return added;
 }
-
-export async function postsForProject(db: DB, projectId: string) {
-  return db.select().from(s.socialPosts).where(and(eq(s.socialPosts.projectId, projectId)));
-}

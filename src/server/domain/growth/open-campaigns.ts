@@ -435,10 +435,3 @@ export async function confirmOpenRefund(db: DB, projectId: string, userId: strin
   if (!open.length) await db.update(s.experiments).set({ status: "stopped", updatedAt: new Date(), outcome: { verdict: "CLOSED", reason: "Campaign finished and unused money returned" } }).where(eq(s.experiments.id, program.experimentId));
   await audit(db, { projectId, actorType: "user", actorId: userId, action: "open_campaign.refund", target: campaign.id, data: { txHash } });
 }
-
-/** Claims still waiting for the owner, across every open campaign in a workspace. */
-export async function openClaimsNeedingOwner(db: DB, projectId: string) {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.openClaims).innerJoin(s.openCampaigns, eq(s.openCampaigns.id, s.openClaims.openCampaignId))
-    .where(and(eq(s.openCampaigns.projectId, projectId), eq(s.openClaims.status, "needs_owner")));
-  return n;
-}

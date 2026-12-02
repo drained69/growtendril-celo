@@ -21,11 +21,6 @@ import { defaultTestBudgetMicro, paymentPlan } from "@/lib/budget";
 
 export const isPayableAddress = (a?: string | null): a is string => !!a && /^0x[a-fA-F0-9]{40}$/.test(a) && !/^0x0{40}$/i.test(a) && !/^0x0{36}dead$/i.test(a);
 
-export function payoutAddressFor(kolPayout?: string | null): string {
-  if (!isPayableAddress(kolPayout)) throw new Error("A valid creator payout address is required before proposing a payment");
-  return kolPayout;
-}
-
 /** Who an experiment pays: the creator for a creator campaign, otherwise the recipient the founder set. */
 export function experimentRecipient(exp: { recipientAddress: string | null }, kol?: { handle: string; payoutAddress: string | null } | null): string {
   if (kol) {

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
@@ -126,10 +126,6 @@ export async function generateKolBrief(db: DB, kolId: string, experimentId?: str
 
   if (campaign) await db.update(s.campaigns).set({ brief: brief as unknown as Record<string, unknown> }).where(eq(s.campaigns.id, campaign.id));
   return brief;
-}
-
-export async function evidenceByIds(db: DB, ids: string[]) {
-  return ids.length ? db.select().from(s.evidence).where(inArray(s.evidence.id, ids)) : [];
 }
 
 /**

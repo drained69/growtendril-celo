@@ -13,9 +13,6 @@ vi.mock("@/server/integrations/celo/appkit", () => ({
     provider.sends.push(payment);
     return { state: "pending", txHash: `0x${provider.sends.length.toString(16).padStart(64, "0")}`, explorerUrl: null, steps: [] };
   },
-  appKitBridge: async () => {
-    throw new Error("Circle unreachable in tests");
-  },
 }));
 
 let db: DB;

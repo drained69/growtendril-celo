@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { DB } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { canonicalJson, newId, sha256 } from "@/server/lib/ids";
@@ -273,12 +273,3 @@ export async function executePurchase(
 }
 
 /** Latest purchases for the activity feed. */
-export async function recentPurchases(db: DB, projectId: string, limit = 20) {
-  return db
-    .select({ p: s.x402Purchases, tx: s.transactions })
-    .from(s.x402Purchases)
-    .innerJoin(s.transactions, eq(s.x402Purchases.transactionId, s.transactions.id))
-    .where(eq(s.transactions.projectId, projectId))
-    .orderBy(desc(s.x402Purchases.createdAt))
-    .limit(limit);
-}

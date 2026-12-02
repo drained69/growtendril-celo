@@ -102,7 +102,7 @@ export async function invitation(db: DB, token: string) {
     .innerJoin(s.campaigns, eq(s.campaigns.id, s.creatorParticipants.campaignId)).where(eq(s.creatorParticipants.tokenHash, sha256(token)));
   return r ?? null;
 }
-export async function acceptCreatorInvite(db: DB, userId: string, token: string, address: string, proofUrl: string, walletProof?: string) {
+export async function acceptCreatorInvite(db: DB, userId: string, token: string, address: string, proofUrl: string) {
   const inv = await invitation(db, token); if (!inv) throw new Error("Invalid invitation");
   if (!isPayableAddress(address)) throw new Error("Enter a valid Celo USDC payout address");
   const proof = publicLink(proofUrl);
@@ -113,7 +113,6 @@ export async function acceptCreatorInvite(db: DB, userId: string, token: string,
     if (fresh.participant.userId) throw new Error("This invitation has already been accepted");
     const [same] = await db.select().from(s.creatorParticipants).where(and(eq(s.creatorParticipants.programId, inv.program.id), eq(s.creatorParticipants.userId, userId)));
     if (same) throw new Error("One creator account can join each campaign once");
-    if (walletProof) { const { consumeRecipientProof } = await import("@/server/domain/growth/creator-wallet"); await consumeRecipientProof(db,userId,fresh.participant.id,address,walletProof); }
     await db.update(s.creatorParticipants).set({ userId, payoutAddress: address, proofUrl: proof, status: "accepted", acceptedAt: new Date() }).where(eq(s.creatorParticipants.id, fresh.participant.id));
     await audit(db, { projectId: inv.program.projectId, actorType: "user", actorId: userId, action: "creator_campaign.accept", target: fresh.participant.id, data: { to: address, proofUrl: proof } });
   });

@@ -178,7 +178,7 @@ flowchart LR
 | Component | Description |
 |---|---|
 | **Web app** | Next.js App Router application: marketing site, sign-in, the workspace UI under `/app`, billing, campaign join pages, a creator portal and the API. |
-| **Agent worker** | Runs scheduled agent cycles (hourly, every 6 hours or daily) in the same Node.js process as the web app, or alone with `npm run worker`. Jobs are deduplicated by time bucket, so several workers never repeat work. |
+| **Agent worker** | Runs scheduled agent cycles (hourly, every 6 hours or daily) in the same Node.js process as the web app. Jobs are deduplicated by time bucket, so several workers never repeat work. |
 | **Database** | PostgreSQL through Drizzle ORM. It stores accounts, research, plans, approvals and the payment state machine. Without `DATABASE_URL`, a local PGlite database opens in `.data/`. |
 | **Agent wallet** | One server key (`CELO_AGENT_PRIVATE_KEY`). On each workspace contract it holds only the operator role. Its own wallet, used to buy research and hold the agent's identity, is bound to one workspace with `CELO_AGENT_PROJECT_ID`. Browsers and language models never see it. |
 | **Research API** | An optional Express service (`services/signals-api`) that sells research over x402 and accepts only Self-verified agents. |
@@ -533,7 +533,7 @@ src/
     jobs/                   Scheduler, queue and background worker
     security/               Encryption, HMAC and safe outbound HTTP
 services/signals-api/       Optional paid research API (x402 and Self)
-packages/growth-tools/      Shared toolkit: escrow artifacts, deployed-code checks, outcome, policy and evidence helpers
+packages/growth-tools/      Shared toolkit: escrow artifacts, deployed-code checks, outcome and evidence helpers
 scripts/                    Deploy, register, readiness, end-to-end, settings and reconciliation scripts
 drizzle/                    Database migrations
 tests/                      Application tests
@@ -612,7 +612,6 @@ All settings are environment variables. [`.env.example`](.env.example) lists eve
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Application test suite (Vitest) |
-| `npm run worker` | Runs the agent worker on its own |
 | `npm run signals` | Starts the optional paid research API |
 | `npm run doctor` | Readiness check for production: names every missing setting and checks balances and identity onchain |
 | `npm run celo:e2e` | Runs the app against the real contracts on a private Celo mainnet fork |
@@ -639,7 +638,7 @@ None of these send a real transaction. `celo:e2e` and `--rehearse` need `anvil` 
 
 | Suite | Coverage |
 |---|---|
-| Application tests | 654 tests in 56 files: payments, policy, receipts, monthly budgets, open campaigns, contests, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
+| Application tests | 649 tests in 55 files: payments, policy, receipts, monthly budgets, open campaigns, contests, x402, Textile FX, Self, Altana, billing, authentication, security boundaries and the growth domain |
 | Contract tests | 72 Foundry tests, including 16 invariant tests |
 | Invariant fuzzing | 16 safety rules with the agent's key treated as stolen: 11 for the workspace, ledger and creator escrow, each also checked across 512,000 random actions, and 5 for CampaignEscrow |
 | Forked-USDC tests | Both escrows against the real Celo USDC contract |

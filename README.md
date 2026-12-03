@@ -97,7 +97,7 @@ The agent is treated as an untrusted operator. Its key could be stolen, its mode
 | **Contests** | The same open campaign, but the best posts win. After entries close, an AI judge scores every post against a published rubric, close calls are compared head to head, and the top entries win. The AI only gives scores: who wins follows fixed rules, and the contract limits what can be paid. |
 | **Invite-only creator campaigns** | Prefunded creator rewards held in an escrow contract, with a review window, a refund hold and a dispute path. |
 | **Owner approvals** | Payments to people wait in **Approvals**. The owner checks the amount and recipient, then signs with their own wallet. |
-| **Stablecoin payouts** | Pays in USDC or USD₮ on Celo, or in the recipient's local currency (cNGN, IDRX, wARS, wBRL, wMXN or wCOP) through Textile FX. |
+| **Stablecoin payouts** | Pays in USDC or USD₮ on Celo, or in the recipient's local currency (cNGN, IDRX, wARS, wBRL, wMXN or wCOP) through Textile FX. Textile runs live corridors on Celo for cNGN, IDRX, wARS and wBRL; wMXN and wCOP pay out whenever a Textile maker quotes them. |
 | **Paid research** | The agent buys company and market research per request over x402, paid in Celo USDC. |
 | **Research API** | An optional paid API (`services/signals-api`) sells the same research to other agents over x402, and only to Self-verified agents. |
 | **Outcome measurement** | Tracks cohorts, activation, revenue, customer acquisition cost, lifetime value and payback for each experiment, using signed conversion events. |
@@ -603,6 +603,7 @@ All settings are environment variables. [`.env.example`](.env.example) lists eve
 | **Email and sign-in** | `RESEND_API_KEY`, `EMAIL_FROM`, `OPERATOR_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google redirect URI is `<APP_URL>/api/auth/google/callback`. |
 | **Receipts and scheduling** | `CELO_RECEIPT_SIGNING_KEY`, `CRON_SECRET` | Optional Ed25519 key for portable receipts, and a secret for an external scheduler. |
 | **Deployment** | `CELO_DEPLOYER_PRIVATE_KEY`, `ETHERSCAN_API_KEY` | Optional separate deployer, and optional Celoscan source publication. |
+| **Runtime** | `GROWTHOS_WORKER`, `WORKER_INTERVAL_MS`, `PGLITE_DIR`, `GROWTHOS_CLAUDE_MODEL` | `GROWTHOS_WORKER=off` stops the in-process worker (used during builds). `WORKER_INTERVAL_MS` sets how often it runs. `PGLITE_DIR` picks the local development database folder. `GROWTHOS_CLAUDE_MODEL` overrides the Claude model. |
 
 ## Scripts
 
@@ -615,6 +616,7 @@ All settings are environment variables. [`.env.example`](.env.example) lists eve
 | `npm run signals` | Starts the optional paid research API |
 | `npm run doctor` | Readiness check for production: names every missing setting and checks balances and identity onchain |
 | `npm run celo:e2e` | Runs the app against the real contracts on a private Celo mainnet fork |
+| `npm run celo:proof` | Re-reads the key mainnet transactions and checks each one's result, signer and attribution tag. Sends nothing |
 | `npm run celo:deploy` | Deployment preflight: cost, balance and readiness. Sends nothing. |
 | `npm run celo:deploy -- --rehearse` | Full deployment and a real-USDC payment on a private fork |
 | `npm run celo:deploy -- --broadcast --confirm-mainnet` | Deploys to Celo mainnet. Spends real CELO. |
@@ -643,6 +645,7 @@ None of these send a real transaction. `celo:e2e` and `--rehearse` need `anvil` 
 | Invariant fuzzing | 16 safety rules with the agent's key treated as stolen: 11 for the workspace, ledger and creator escrow, each also checked across 512,000 random actions, and 5 for CampaignEscrow |
 | Forked-USDC tests | Both escrows against the real Celo USDC contract |
 | End-to-end fork test | 22 checks of the real server code against the real contracts |
+| Mainnet proof | `npm run celo:proof`: 6 key mainnet transactions re-read from Celo, including the Textile FX conversion and the Altana revoke |
 
 The end-to-end run checks that:
 
@@ -690,10 +693,13 @@ Full results are in [Validation](docs/celo/VALIDATION.md).
 | **Ledger** | The agent saved its first record of a scan, 58 items, on November 30, 2026 ([transaction](https://celoscan.io/tx/0x306fa63a91cd29bf42d2fbab14732eb95c0018fe3e2b5109d84fed79729092cb)), and what it learned from it ([transaction](https://celoscan.io/tx/0xe42a653e4de1c4e86af6aed33282a17aa70e5fed0228c298e277354a5ff0657b)) |
 | **Open reward campaign** | The first one was funded with 1 USDC on November 30, 2026 ([transaction](https://celoscan.io/tx/0x49d190acd83e90103558de75b90d565da480ef8c31e1c0dfcaf76f87ce661095)). Nobody has been paid from it yet |
 | **Altana wallet** | A passkey wallet [gave the agent a limited key](https://celoscan.io/tx/0x18ae2abfa3aaa7fd5869e87a209ed6abbbe575dc1975fe79ce137c714b12886e) and [sent 2 USDC](https://celoscan.io/tx/0x6c0d187b9f4a2c2caf56e3cdb172d23119f1045d9039069ca5eef96049c22e4d) on November 26, 2026. The limited key signed that payment. It was a test between the team's own wallets: the recipient, [`0x8C6e…F54F`](https://celoscan.io/address/0x8C6eE34413f0c7D472Ab157fbED84De1234EF54F), is the wallet that later funded the campaign above |
-| **Not yet on mainnet** | A Textile FX conversion, Self verification, an x402 payment, a campaign reward paid out, and a payment to someone outside the team. The activity above comes from the team's own wallets |
+| **Local-currency payout** | On December 3, 2026, Paytag's Payout account [`0x0f60…472E`](https://celoscan.io/address/0x0f60d41EAa9bcefEC6F2212aFc379f688b69472E) converted 2 USD₮ into 2,881.97 cNGN through Textile FX and delivered it to a creator's wallet in one `executeCorridor` transaction ([conversion](https://celoscan.io/tx/0xc09bbfeebbad9cbfa2d1986d9c2a59618f5f2d3d0262e9956be96639557d55cd)), after the owner approved it in their own wallet ([approval](https://celoscan.io/tx/0x4cf0ca377b3c502d33ea8e3716669e8dd60160d59a7f9ab8afb57c1e4e8bdf0a)). Both carry the attribution tag |
+| **Altana revoke** | On December 3, 2026, the owner took the agent's key back ([transaction](https://celoscan.io/tx/0xbc76392d2ccb64f285d13b8c26197b67ce0ef12b0770659ce6e7110acc112c0c)) |
+| **Where the activity comes from** | The team's own wallets, used to set up and test each part, and Paytag, the first business onboarded. The team set Paytag up and funded its wallet, so its activity is a guided first run, not independent use |
+| **Not yet on mainnet** | Self verification, an x402 payment, a campaign reward paid out, and activity from a business the team didn't fund |
 | **Agent Vault** | Not implemented |
 
-The contracts and transactions above were read back from Celo on November 30, 2026. [Validation](docs/celo/VALIDATION.md) lists every check that passed and what isn't verified yet.
+Run `npm run celo:proof` to re-read the key mainnet transactions from Celo and check each one's result, signer and attribution tag. It sends nothing. [Validation](docs/celo/VALIDATION.md) lists every check that passed and what isn't verified yet.
 
 ## Built for Celo
 
@@ -725,8 +731,8 @@ The repository's first commit is from November 24, 2026. **Since** shows the dat
 
 | Track | What GrowTendril does | Where it stands |
 |---|---|---|
-| **Altana Agent Wallets** | The owner's passkey wallet gives the agent a key with a spending cap, an allowlist of functions and an end date, and can take it back at any time | Live on mainnet: a wallet gave the agent its key and sent a test payment to the team's own wallet on November 26 |
-| **Stablecoin Corridors (Textile FX)** | Pays creators in cNGN, IDRX, wARS, wBRL, wMXN or wCOP. The workspace contract converts and delivers in one transaction | Built and tested on a fork. First mainnet conversion still to come |
+| **Altana Agent Wallets** | The owner's passkey wallet gives the agent a key with a spending cap, an allowlist of functions and an end date, and can take it back at any time | Live on mainnet: a wallet gave the agent its key and sent a test payment to the team's own wallet on November 26, and the owner took the key back on December 3 ([revoke](https://celoscan.io/tx/0xbc76392d2ccb64f285d13b8c26197b67ce0ef12b0770659ce6e7110acc112c0c)) |
+| **Stablecoin Corridors (Textile FX)** | Pays creators in cNGN, IDRX, wARS or wBRL, Textile's live corridors on Celo, and in wMXN or wCOP when a maker quotes them. The workspace contract converts and delivers in one transaction | Live on mainnet: 2 USD₮ converted to 2,881.97 cNGN and delivered to a creator in one transaction on December 3 ([conversion](https://celoscan.io/tx/0xc09bbfeebbad9cbfa2d1986d9c2a59618f5f2d3d0262e9956be96639557d55cd)). The paying business was set up and funded by the team |
 | **Self Agent ID** | The agent proves a verified human stands behind it when it buys research, and the research API serves only agents that can prove the same | Built and tested. Passport proof and mainnet service still to come |
 
 ### Entry requirements

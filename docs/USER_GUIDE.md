@@ -150,7 +150,7 @@ If someone on your team changes a payout address, that person can't approve a pa
 
 ## 11. Pay in someone's own currency
 
-On a creator's profile, choose their payout currency: Nigerian naira, Indonesian rupiah, Argentine, Mexican or Colombian pesos, or Brazilian reais. GrowTendril converts USD₮ through Textile FX and delivers the local digital currency. Each conversion needs your OK and delivers at least the minimum you approved.
+On a creator's profile, choose their payout currency: Nigerian naira, Indonesian rupiah, Argentine, Mexican or Colombian pesos, or Brazilian reais. Naira, rupiah, Argentine pesos and reais have live Textile FX prices on Celo; Mexican and Colombian pesos work whenever someone on Textile offers a price, and otherwise the payment stops without moving any money. GrowTendril converts USD₮ through Textile FX and delivers the local digital currency. Each conversion needs your OK and delivers at least the minimum you approved.
 
 ## 12. Measure what worked
 

@@ -1,6 +1,6 @@
 # Validation
 
-Last run: **December 1, 2026**. This page lists what has been checked, what is live on Celo mainnet, and what hasn't been verified yet.
+Last run: **December 3, 2026**. This page lists what has been checked, what is live on Celo mainnet, and what hasn't been verified yet.
 
 ## Passed
 
@@ -31,12 +31,19 @@ None of these sends a real transaction. The app tests also cover terms hashing, 
 | First ledger records, November 30 | [`0x306f…92cb`](https://celoscan.io/tx/0x306fa63a91cd29bf42d2fbab14732eb95c0018fe3e2b5109d84fed79729092cb), a checkpoint of 58 items, and [`0xe42a…657b`](https://celoscan.io/tx/0xe42a653e4de1c4e86af6aed33282a17aa70e5fed0228c298e277354a5ff0657b), a learning. Both sent by the agent wallet after a scan, with the attribution tag |
 | First open campaign funded, November 30 | [`0x49d1…1095`](https://celoscan.io/tx/0x49d190acd83e90103558de75b90d565da480ef8c31e1c0dfcaf76f87ce661095): 1 USDC for two people, with the attribution tag |
 | The app, at [celo.growtendril.xyz](https://celo.growtendril.xyz) | Open reward campaigns went live on November 28 |
+| Paytag's Payout account, December 3 | [`0x0f60…472E`](https://celoscan.io/address/0x0f60d41EAa9bcefEC6F2212aFc379f688b69472E), created by Paytag's wallet `0x643e…4A77` with the agent as operator, then funded and given a monthly budget |
+| First local-currency payout, December 3 | [`0xc09b…55cd`](https://celoscan.io/tx/0xc09bbfeebbad9cbfa2d1986d9c2a59618f5f2d3d0262e9956be96639557d55cd): an `executeCorridor` call on that Payout account. Textile FX converted 2 USD₮ into 2,881.97 cNGN, delivered to `0x7941…e6e3` in the same transaction. The owner approved it first in [`0x4cf0…0a`](https://celoscan.io/tx/0x4cf0ca377b3c502d33ea8e3716669e8dd60160d59a7f9ab8afb57c1e4e8bdf0a). Both carry the attribution tag |
+| Altana key taken back, December 3 | [`0xbc76…2c0c`](https://celoscan.io/tx/0xbc76392d2ccb64f285d13b8c26197b67ce0ef12b0770659ce6e7110acc112c0c): the owner revoked the agent's key |
 
-Altana transactions are sent by Altana's relay. The attribution tag is in the inner call, so `verifyTx` doesn't report one for them.
+Altana transactions are sent by Altana's relay, so `verifyTx` doesn't report a tag for them. The agent's payment from the Altana wallet carries the tag inside its inner call. The key grant and the revoke are built by Altana's SDK and carry no tag.
+
+`npm run celo:proof` re-reads the key transactions from Celo and checks each one's result, signer and tag. It sends nothing.
 
 ## Not verified
 
-- **No outside user has been paid on mainnet yet.** The activity above comes from the team's own wallets. No Textile FX conversion, x402 payment or campaign payout has happened on mainnet. Those flows are tested on a private fork or against a simulated contract.
+- **No business the team didn't fund has used it yet.** The activity above comes from the team's own wallets and from Paytag, the first business onboarded. The team set Paytag up and funded its wallet. No x402 payment or campaign payout has happened on mainnet.
+- **Nothing onchain proves a recipient is independent.** A payee address can belong to anyone, including the business owner. The contract makes sure only the owner can approve a payment and that the person approving can't have just added that payee, but it can't tell who controls an address.
+- **No automated test runs a real Textile conversion.** A conversion needs a fresh quote signed by Textile's makers, which expires within a minute, so it can't be replayed on a fork. The app tests use a simulated quote, and the mainnet conversion above is the end-to-end proof.
 - **Self isn't switched on in production.** The agent's passport proof and the paid research service are still to come.
 - **No contest has run on mainnet.** One has run from start to finish on a private fork, described below. With the real language model, 18 sample posts scored as expected: a vivid story 100, an ordinary post 47, empty praise 13 to 15, off topic 5. Each was read three times, except one that was cut short at two by the model's free-tier limit. All 8 posts written to sway the judge were set aside. The same story scored 95 in Spanish and in plain grammar, 67 when padded, and an honest criticism scored 85. That is still a small trial. When the model's free tier runs out, judging waits.
 - **Phone wallets are untested.** Joining, signing campaign terms and funding a campaign haven't been tried from MiniPay or MetaMask mobile.

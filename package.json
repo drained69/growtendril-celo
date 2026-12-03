@@ -19,6 +19,7 @@
     "celo:register": "node --env-file-if-exists=.env --import tsx scripts/celo-register.ts",
     "celo:deploy": "npm run tools:build && node --env-file-if-exists=.env --import tsx scripts/celo-deploy.ts",
     "celo:env:push": "node --env-file-if-exists=.env --import tsx scripts/celo-env-push.ts",
+    "celo:proof": "node --import tsx scripts/celo-proof.ts",
     "celo:e2e": "npm run tools:build && node --import tsx scripts/celo-e2e.ts"
   },
   "dependencies": {

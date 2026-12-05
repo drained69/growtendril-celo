@@ -9,6 +9,8 @@
 
 **Live app:** [celo.growtendril.xyz](https://celo.growtendril.xyz) · **Agent identity:** [agent-registration.json](https://celo.growtendril.xyz/.well-known/agent-registration.json) · **Contracts:** [GrowthFactory on Celoscan](https://celoscan.io/address/0x22d56660f4b1251012f985c38fef07996175f3b1)
 
+**Walkthrough with screenshots and real mainnet transactions:** [docs/celo/WALKTHROUGH.md](docs/celo/WALKTHROUGH.md)
+
 GrowTendril finds customers and creators for a small business. It suggests small paid tests, pays people only under the owner's rules, measures what happened and moves budget toward what worked.
 
 Each business gets its own workspace contract on Celo mainnet. The contract holds the business's USDC and USD₮, its spending limits, its missions and experiments, and its kill switch. The agent can propose payments and carry out approved ones. It can't pay a person without the owner's approval, go over a limit or withdraw funds, even if its key is stolen.
@@ -748,6 +750,7 @@ The repository's first commit is from November 24, 2026. **Since** shows the dat
 
 | Document | Contents |
 |---|---|
+| [Walkthrough](docs/celo/WALKTHROUGH.md) | The user journey with screenshots, and every real mainnet transaction |
 | [User guide](docs/USER_GUIDE.md) | Using the app, from sign-up to approving payments |
 | [Protocol notes](docs/celo/PROTOCOL.md) | Contracts, trust model, invariants and known limits |
 | [Deployment guide](docs/celo/DEPLOYMENT.md) | Running your own copy: contracts, hosting, identity, Self, Textile FX, Altana and the research API |
